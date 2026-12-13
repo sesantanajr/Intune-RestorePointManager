@@ -201,6 +201,6 @@ Describe 'Generated scripts' {
     It '<_> parses without errors' -ForEach @('Install-RestorePointManager.ps1', 'Detect-RestorePointManager.ps1', 'Uninstall-RestorePointManager.ps1') {
         $errors = $null
         [void][Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\$_"), [ref]$null, [ref]$errors)
-        $errors.Count | Should -Be 0
+        $errors.Count | Should -Be 0 -Because ($errors | Out-String)
     }
 }

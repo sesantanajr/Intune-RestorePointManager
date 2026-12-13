@@ -66,7 +66,7 @@ function Write-InstallLog {
     }
 }
 
-function Invoke-Icacls {
+function Invoke-IcaclsCommand {
     param([string[]]$Arguments)
     $output = & (Join-Path $env:SystemRoot 'System32\icacls.exe') @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw ('icacls {0} failed ({1}): {2}' -f ($Arguments -join ' '), $LASTEXITCODE, ($output | Out-String).Trim()) }
@@ -93,10 +93,10 @@ try {
         }
     }
     New-Item -ItemType Directory -Path $Root -Force | Out-Null
-    Invoke-Icacls -Arguments @($Root, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
-    Invoke-Icacls -Arguments @($Root, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+    Invoke-IcaclsCommand -Arguments @($Root, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
+    Invoke-IcaclsCommand -Arguments @($Root, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
     if (@(Get-ChildItem -LiteralPath $Root -Force).Count -gt 0) {
-        Invoke-Icacls -Arguments @((Join-Path $Root '*'), '/reset', '/T', '/C', '/Q')
+        Invoke-IcaclsCommand -Arguments @((Join-Path $Root '*'), '/reset', '/T', '/C', '/Q')
     }
     New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
     Write-InstallLog -Message "Installing Restore Point Manager $EngineVersion."
@@ -127,7 +127,7 @@ try {
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>Jornada 365</Author>
-    <Description>Restore Point Manager $EngineVersion: creates System Restore points as defined by the RestorePointManager ADMX policy (HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager). https://github.com/sesantanajr/Intune-RestorePointManager</Description>
+    <Description>Restore Point Manager ${EngineVersion}: creates System Restore points as defined by the RestorePointManager ADMX policy (HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager). https://github.com/sesantanajr/Intune-RestorePointManager</Description>
     <URI>$TaskPath$TaskName</URI>
   </RegistrationInfo>
   <Triggers>

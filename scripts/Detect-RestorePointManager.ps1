@@ -17,7 +17,7 @@
 param()
 
 $ExpectedVersion = '1.0.0'
-$ExpectedSha256 = '96bc985714bf325df0887bf3c080b57397beb49d13e6b652257868ed6ac4eb5d'
+$ExpectedSha256 = 'c2f62d7f47fb8fa83d8370a8f0d60328520a8480b93ff532594e3fc6b70e221d'
 $EnginePath = Join-Path $env:ProgramData 'Jornada365\RestorePointManager\RestorePointManager.ps1'
 $StateKey = 'HKLM:\SOFTWARE\Jornada365\RestorePointManager\State'
 

@@ -30,7 +30,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $EngineVersion = '1.0.0'
-$EngineSha256 = '96bc985714bf325df0887bf3c080b57397beb49d13e6b652257868ed6ac4eb5d'
+$EngineSha256 = 'c2f62d7f47fb8fa83d8370a8f0d60328520a8480b93ff532594e3fc6b70e221d'
 
 # Intune can run platform scripts in 32-bit PowerShell; relaunch in 64-bit so that the registry and
 # the paths are not redirected (WOW64).
@@ -577,7 +577,7 @@ function Set-RpmStorageLimit {
 
 #region Main
 
-function Set-RpmResult {
+function Write-RpmResult {
     param([string]$Result, [string]$Message)
     Set-RpmStateValue -Name 'LastResult' -Value $Result
     Set-RpmStateValue -Name 'LastMessage' -Value $Message
@@ -606,11 +606,11 @@ function Invoke-RpmMain {
         foreach ($warning in $policy.Warnings) { Write-RpmLog -Level WARN -Message $warning }
 
         if (-not $policy.Enabled) {
-            Set-RpmResult -Result 'NotEnabled' -Message 'The policy "Turn on scheduled restore points" is not enabled.'
+            Write-RpmResult -Result 'NotEnabled' -Message 'The policy "Turn on scheduled restore points" is not enabled.'
             return 0
         }
         if ([int](Get-RpmRegistryValue -Path $script:SrPolicyKey -Name 'DisableSR' -Default 0) -eq 1) {
-            Set-RpmResult -Result 'DisabledByWindowsPolicy' -Message 'System Restore is turned off by Windows policy (DisableSR = 1).'
+            Write-RpmResult -Result 'DisabledByWindowsPolicy' -Message 'System Restore is turned off by Windows policy (DisableSR = 1).'
             Write-RpmLog -Level WARN -Message 'System Restore is turned off by Windows policy (DisableSR = 1); nothing done.'
             return 0
         }
@@ -622,11 +622,11 @@ function Invoke-RpmMain {
         if (-not $Force) {
             $decision = Test-RpmDue -Policy $policy -Now $now -LastSatisfied $lastSatisfied -BootTime (Get-RpmBootTime)
             if (-not $decision.Due) {
-                Set-RpmResult -Result 'NotDue' -Message 'No restore point is due.'
+                Write-RpmResult -Result 'NotDue' -Message 'No restore point is due.'
                 return 0
             }
             if ($policy.SkipOnBattery -and (Test-RpmOnBattery)) {
-                Set-RpmResult -Result 'WaitingForACPower' -Message 'A restore point is due; waiting for AC power.'
+                Write-RpmResult -Result 'WaitingForACPower' -Message 'A restore point is due; waiting for AC power.'
                 Write-RpmLog -Message ('Restore point due ({0}) but the device is on battery; waiting.' -f $decision.Reason)
                 return 0
             }
@@ -635,7 +635,7 @@ function Invoke-RpmMain {
                 if ($newest.Count -gt 0 -and ($now - $newest[-1].CreationTime).TotalMinutes -lt $policy.SkipIfRecentMinutes) {
                     $msg = 'Skipped: restore point "{0}" was created at {1}.' -f $newest[-1].Description, $newest[-1].CreationTime.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
                     Set-RpmStateValue -Name 'LastSatisfied' -Value (ConvertTo-RpmDateString -Date $now)
-                    Set-RpmResult -Result 'SkippedRecentRestorePoint' -Message $msg
+                    Write-RpmResult -Result 'SkippedRecentRestorePoint' -Message $msg
                     Write-RpmLog -Message $msg
                     Write-RpmEvent -EventId 1003 -Message $msg
                     return 0
@@ -659,7 +659,7 @@ function Invoke-RpmMain {
         }
         catch {
             $msg = 'Restore point "{0}" was not created: {1}' -f $name, $_.Exception.Message
-            Set-RpmResult -Result 'Failed' -Message $msg
+            Write-RpmResult -Result 'Failed' -Message $msg
             Write-RpmLog -Level ERROR -Message $msg
             Write-RpmEvent -EventId 1001 -EntryType Error -Message $msg
             return 1
@@ -691,13 +691,13 @@ function Invoke-RpmMain {
         }
         Set-RpmStateValue -Name 'OwnedSequences' -Value ([string[]]@($owned | ForEach-Object { [string]$_ })) -Type MultiString
 
-        Set-RpmResult -Result 'Created' -Message $msg
+        Write-RpmResult -Result 'Created' -Message $msg
         return 0
     }
     catch {
         $msg = 'Unexpected error: {0}' -f $_.Exception.Message
         Write-RpmLog -Level ERROR -Message $msg
-        try { Set-RpmResult -Result 'Error' -Message $msg } catch { Write-Verbose 'Could not save the state.' }
+        try { Write-RpmResult -Result 'Error' -Message $msg } catch { Write-Verbose 'Could not save the state.' }
         return 1
     }
     finally {
@@ -727,7 +727,7 @@ function Write-InstallLog {
     }
 }
 
-function Invoke-Icacls {
+function Invoke-IcaclsCommand {
     param([string[]]$Arguments)
     $output = & (Join-Path $env:SystemRoot 'System32\icacls.exe') @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw ('icacls {0} failed ({1}): {2}' -f ($Arguments -join ' '), $LASTEXITCODE, ($output | Out-String).Trim()) }
@@ -754,10 +754,10 @@ try {
         }
     }
     New-Item -ItemType Directory -Path $Root -Force | Out-Null
-    Invoke-Icacls -Arguments @($Root, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
-    Invoke-Icacls -Arguments @($Root, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+    Invoke-IcaclsCommand -Arguments @($Root, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')
+    Invoke-IcaclsCommand -Arguments @($Root, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
     if (@(Get-ChildItem -LiteralPath $Root -Force).Count -gt 0) {
-        Invoke-Icacls -Arguments @((Join-Path $Root '*'), '/reset', '/T', '/C', '/Q')
+        Invoke-IcaclsCommand -Arguments @((Join-Path $Root '*'), '/reset', '/T', '/C', '/Q')
     }
     New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
     Write-InstallLog -Message "Installing Restore Point Manager $EngineVersion."
@@ -788,7 +788,7 @@ try {
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>Jornada 365</Author>
-    <Description>Restore Point Manager $EngineVersion: creates System Restore points as defined by the RestorePointManager ADMX policy (HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager). https://github.com/sesantanajr/Intune-RestorePointManager</Description>
+    <Description>Restore Point Manager ${EngineVersion}: creates System Restore points as defined by the RestorePointManager ADMX policy (HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager). https://github.com/sesantanajr/Intune-RestorePointManager</Description>
     <URI>$TaskPath$TaskName</URI>
   </RegistrationInfo>
   <Triggers>
