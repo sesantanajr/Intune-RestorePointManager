@@ -21,7 +21,7 @@ Cria o ponto na primeira verificação depois que ele volta, uma única vez.
 Dispositivos Home raramente são registrados no Intune, mas o motor funciona onde a Restauração do Sistema funciona.
 
 **Quanto disco usa?**
-O que o *Uso máximo do disco* permitir (por exemplo, 10 % da unidade do Windows). Pontos guardam só as mudanças, então o uso real costuma ser bem menor.
+O que o *Uso máximo do disco* permitir (por exemplo, 10% da unidade do Windows). Pontos guardam só as mudanças, então o uso real costuma ser bem menor.
 
 **Os usuários veem ou alteram?**
 Os usuários veem os pontos na *Restauração do Sistema*. Não alteram a política nem o motor sem direitos de administrador.

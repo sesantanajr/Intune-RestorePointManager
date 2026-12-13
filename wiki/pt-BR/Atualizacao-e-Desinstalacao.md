@@ -6,7 +6,7 @@
 
 1. Baixe a nova release.
 2. **Script de plataforma**: abra o script existente no Intune > **Properties** > **Script settings** > envie o novo `Install-RestorePointManager.ps1`. O Intune executa o script de novo quando o conteúdo muda.
-   **Correções**: troque os scripts de detecção e de correção. A detecção informa `Outdated` nos dispositivos com o motor antigo e a correção os atualiza.
+   **Correções (*Remediations*)**: troque os scripts de detecção e de correção. A detecção informa `Outdated` nos dispositivos com o motor antigo e a correção os atualiza.
 3. Se as notas da release disserem que o ADMX mudou, atualize a importação também ([Importação do ADMX no Intune](Importacao-do-ADMX-no-Intune#atualizando-para-uma-nova-versão-do-admx)).
 
 Estado, pontos próprios e log são mantidos entre versões.

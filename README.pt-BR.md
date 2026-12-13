@@ -28,8 +28,8 @@ O **Intune Restore Point Manager** cria pontos de restauração do Windows de fo
 | 🔁 **Frequência** | A cada N horas, diária, semanal, mensal ou a cada inicialização, com recuperação quando o dispositivo estava desligado |
 | 🛡️ **Proteção do Sistema** | Liga na unidade do Windows e define o limite de disco |
 | 🧹 **Retenção** | Mantém os últimos N pontos que criou; nunca apaga os do Windows |
-| 🔋 **Condições** | Espera a tomada; pula quando já existe um ponto recente |
-| 📊 **Relatórios** | Estado no registro, log, eventos no log Aplicativo, saída da detecção nas Correções |
+| 🔋 **Condições** | Aguarda o carregador na tomada; pula quando já existe um ponto recente |
+| 📊 **Relatórios** | Estado no registro, log, eventos no log Aplicativo, saída da detecção nas Correções (*Remediations*) |
 
 ## Início rápido
 
@@ -41,7 +41,7 @@ O **Intune Restore Point Manager** cria pontos de restauração do Windows de fo
 
 <p align="center"><img src="docs/images/intune/03-admx-imported-available.png" alt="ADMX importado com status Available" width="88%"></p>
 
-**2. Crie o perfil.** **Create** > **New policy** > *Windows 10 and later* > *Templates* > **Imported Administrative templates**. Em **Computer Configuration** > **Jornada 365** > **Pontos de Restauração** (ou *Restore Point Manager* com o ADML em inglês), habilite as seis configurações:
+**2. Crie o perfil.** **Create** > **New policy** > *Windows 10 and later* > *Templates* > **Imported Administrative templates**. Em **Computer Configuration** > **Jornada 365** > **Pontos de Restauração** (ou *Restore Point Manager* com o ADML em inglês), habilite as seis configurações (os campos já vêm preenchidos; com o ADML em português o nome padrão é `Intune - {DATA} {HORA}` com `dd/MM/yyyy`):
 
 <p align="center"><img src="docs/images/intune/14-profile-all-enabled.png" alt="As seis configurações habilitadas" width="88%"></p>
 
@@ -50,15 +50,15 @@ O **Intune Restore Point Manager** cria pontos de restauração do Windows de fo
 | Ativar pontos de restauração agendados | **Habilitado** (obrigatória) |
 | Nome do ponto de restauração | `Intune - {DATA} {HORA}`, data `dd/MM/yyyy`, hora `HH:mm` |
 | Frequência dos pontos de restauração | Diariamente às `12:00` |
-| Ativar a Proteção do Sistema na unidade do Windows | Habilitado, `10` % |
+| Ativar a Proteção do Sistema na unidade do Windows | Habilitado, `10`% |
 | Quantidade máxima de pontos mantidos | `10` |
 | Condições para criar pontos de restauração | Não criar na bateria; pular se houve um nos últimos `60` min |
 
-**3. Instale o motor.** **Scripts and remediations** > **Platform scripts** > **Add**: `scripts/Install-RestorePointManager.ps1`, credenciais do usuário **No**, verificação de assinatura **No**, 64 bits **Yes**. Ou use [Correções](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Opcoes-de-Instalacao-do-Motor) para autorreparo e relatório.
+**3. Instale o motor.** **Scripts and remediations** > **Platform scripts** > **Add**: `scripts/Install-RestorePointManager.ps1`, *Run this script using the logged on credentials* **No**, *Enforce script signature check* **No**, *Run script in 64 bit PowerShell Host* **Yes**. Ou use [Correções (*Remediations*)](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Opcoes-de-Instalacao-do-Motor) para autorreparo e relatório.
 
 <p align="center"><img src="docs/images/intune/20-script-settings.png" alt="Configurações do script de plataforma" width="88%"></p>
 
-**4. Confira um dispositivo piloto.** Após a próxima sincronização, `Get-ComputerRestorePoint` lista `Intune - 12/12/2026 12:00` e `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` mostra `LastResult = Created`.
+**4. Confira um dispositivo piloto.** Depois que o dispositivo sincronizar, `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` mostra `LastResult = Created` e `Get-ComputerRestorePoint` lista um ponto com a hora da primeira verificação, por exemplo `Intune - 12/12/2026 10:07`. Daí em diante vale o agendamento (`Intune - 12/12/2026 12:00`). Tempos e saída esperada: [parte 4 do manual](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-no-Intune-Passo-a-Passo#parte-4-conferir-o-dispositivo-piloto).
 
 ## Como funciona
 
@@ -87,37 +87,11 @@ O Windows ignora um novo ponto quando outro tem menos de 24 horas (`SystemRestor
 | 🛠️ [Solução de problemas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Solucao-de-Problemas) | Sintomas, causas e correções |
 | 🔐 [Modelo de segurança](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Modelo-de-Seguranca) | Identidade, ACLs, integridade, limites |
 
-## Conteúdo
-
-| Caminho | Finalidade |
-| --- | --- |
-| `policies/RestorePointManager.admx` | Definições das políticas (autocontido, sem depender do `Windows.admx`) |
-| `policies/en-US/RestorePointManager.adml` | Textos em inglês (Intune e GPO) |
-| `policies/pt-BR/RestorePointManager.adml` | Textos em português (Central Store da GPO) |
-| `policies/intune-pt-BR/RestorePointManager.adml` | O mesmo ADML pt-BR, para enviar ao Intune com interface em português |
-| `scripts/Install-RestorePointManager.ps1` | Instala ou atualiza o motor (script de plataforma ou correção) |
-| `scripts/Detect-RestorePointManager.ps1` | Script de detecção das Correções, também um relatório de status |
-| `scripts/Uninstall-RestorePointManager.ps1` | Remove o motor (mantém os pontos existentes) |
-| `src/` | Fontes do motor e dos modelos; `python3 tools/build.py` gera `scripts/` |
-| `wiki/` | Fonte da wiki (inglês e português) |
-
 ## Requisitos e limites
 
-* Windows 10 1809 ou posterior e Windows 11, edições cliente. A Restauração do Sistema não existe no Windows Server.
-* Até 15 minutos de atraso em relação ao horário; agendamento na hora local do dispositivo.
-* Ponto de restauração **não é backup**: cobre arquivos de sistema, drivers, programas e registro, não os arquivos do usuário.
-* Validado no CI em Windows Server 2025 (instalação, ACL, tarefa, detecção, desinstalação, lógica de agendamento e nome) e por uma importação real do ADMX no Intune. A criação do ponto precisa de um Windows 10/11 cliente: comece por um grupo piloto.
-
-Mais em [Limitações conhecidas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Limitacoes-Conhecidas).
-
-## Desenvolvimento
-
-```bash
-python3 tools/build.py --check && python3 -m unittest discover -s tests -v
-python3 tools/check_links.py
-```
-
-Veja [Compilando o código](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Compilando-o-Codigo).
+* Windows 10 1809+ ou Windows 11, edições cliente; a Restauração do Sistema não existe no Windows Server.
+* Até 15 minutos após o horário agendado, na hora local do dispositivo. Ponto de restauração **não é backup**.
+* Validado no CI e por uma importação real do ADMX no Intune; a criação do ponto precisa de um Windows 10/11 cliente, então comece por um grupo piloto. Detalhes: [Limitações conhecidas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Limitacoes-Conhecidas). Build e testes: [Compilando o código](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Compilando-o-Codigo).
 
 ## Licença
 

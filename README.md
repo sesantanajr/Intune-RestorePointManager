@@ -50,7 +50,7 @@
 | Turn on scheduled restore points | **Enabled** (required) |
 | Restore point name | `Intune - {DATE} {TIME}`, date `yyyy-MM-dd`, time `HH:mm` |
 | Restore point frequency | Daily at `12:00` |
-| Turn on System Protection on the Windows drive | Enabled, `10` % |
+| Turn on System Protection on the Windows drive | Enabled, `10`% |
 | Maximum number of restore points kept | `10` |
 | Conditions for creating restore points | Not on battery; skip if one exists from the last `60` min |
 
@@ -58,7 +58,7 @@
 
 <p align="center"><img src="docs/images/intune/20-script-settings.png" alt="Platform script settings" width="88%"></p>
 
-**4. Check a pilot device.** After the next sync, `Get-ComputerRestorePoint` lists `Intune - 2026-12-12 12:00`, and `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` shows `LastResult = Created`.
+**4. Check a pilot device.** After the device syncs, `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` shows `LastResult = Created` and `Get-ComputerRestorePoint` lists a restore point named with the time of the first check, for example `Intune - 2026-12-12 10:07`. From then on the schedule applies (`Intune - 2026-12-12 12:00`). Timings and expected output: [part 4 of the manual](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Intune-Deployment-Step-by-Step#part-4-verify-the-pilot-device).
 
 ## How it works
 
@@ -87,37 +87,11 @@ Windows skips a new restore point when another one is less than 24 hours old (`S
 | 🛠️ [Troubleshooting](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Troubleshooting) | Symptoms, causes and fixes |
 | 🔐 [Security model](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Security-Model) | Identity, ACLs, integrity, limits |
 
-## Contents
-
-| Path | Purpose |
-| --- | --- |
-| `policies/RestorePointManager.admx` | Policy definitions (self-contained, no `Windows.admx` dependency) |
-| `policies/en-US/RestorePointManager.adml` | English strings (Intune and Group Policy) |
-| `policies/pt-BR/RestorePointManager.adml` | Portuguese strings (Group Policy Central Store) |
-| `policies/intune-pt-BR/RestorePointManager.adml` | Same pt-BR ADML, to upload to Intune for a Portuguese UI |
-| `scripts/Install-RestorePointManager.ps1` | Installs or updates the engine (platform script or remediation) |
-| `scripts/Detect-RestorePointManager.ps1` | Remediations detection script, also a status report |
-| `scripts/Uninstall-RestorePointManager.ps1` | Removes the engine (keeps existing restore points) |
-| `src/` | Engine and template sources; `python3 tools/build.py` generates `scripts/` |
-| `wiki/` | Wiki source (English and Portuguese) |
-
 ## Requirements and limits
 
-* Windows 10 1809 or later and Windows 11 client editions. System Restore does not exist on Windows Server.
-* Up to 15 minutes of delay after the scheduled time; schedule in the device's local time.
-* A restore point is **not a backup**: it covers system files, drivers, programs and the registry, not user files.
-* Validated in CI on Windows Server 2025 (install, ACL, task, detection, uninstall, schedule and naming logic) and by a real ADMX import in Intune. Restore point creation needs a Windows 10/11 client: start with a pilot group.
-
-More in [Known limitations](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Known-Limitations).
-
-## Development
-
-```bash
-python3 tools/build.py --check && python3 -m unittest discover -s tests -v
-python3 tools/check_links.py
-```
-
-See [Building from source](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Building-from-Source).
+* Windows 10 1809+ or Windows 11 client editions; System Restore does not exist on Windows Server.
+* Up to 15 minutes after the scheduled time, in the device's local time. A restore point is **not a backup**.
+* Validated in CI and by a real ADMX import in Intune; restore point creation needs a Windows 10/11 client, so start with a pilot group. Details: [Known limitations](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Known-Limitations). Building and tests: [Building from source](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Building-from-Source).
 
 ## License
 

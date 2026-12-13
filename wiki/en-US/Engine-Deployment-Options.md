@@ -14,18 +14,7 @@ The profile only writes the policy. The **engine** (one PowerShell script plus o
 
 ## Option A. Platform script
 
-**Devices** > **Scripts and remediations** > **Platform scripts** > **Add** > **Windows 10 and later**:
-
-| Setting | Value |
-| --- | --- |
-| Script location | `scripts/Install-RestorePointManager.ps1` |
-| Run this script using the logged on credentials | **No** |
-| Enforce script signature check | **No** (or **Yes** if you sign the script) |
-| Run script in 64 bit PowerShell Host | **Yes** |
-
-![Platform script settings](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/20-script-settings.png)
-
-Step-by-step screenshots: [Intune deployment step by step, part 3](Intune-Deployment-Step-by-Step#part-3-install-the-engine-with-a-platform-script).
+Follow [Intune deployment step by step, part 3](Intune-Deployment-Step-by-Step#part-3-install-the-engine): script `scripts\Install-RestorePointManager.ps1`, logged on credentials **No**, signature check **No**, 64-bit **Yes**.
 
 ## Option B. Remediations
 

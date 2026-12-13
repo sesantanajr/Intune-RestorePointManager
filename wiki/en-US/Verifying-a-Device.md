@@ -19,7 +19,9 @@ Get-ScheduledTask -TaskPath '\Jornada365\' -TaskName RestorePointManager | Get-S
 Test-Path "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1"
 ```
 
-`LastTaskResult` 0 means the last run finished normally (whatever it decided).
+`LastTaskResult`: 0 = the last run finished without error (whatever it decided); 1 = the engine reported `Failed` or `Error` (see `LastResult`); 267011 = the task has not run yet.
+
+In Intune, the script result per device is under **Devices** > **Scripts and remediations** > **Platform scripts** > the script > **Device status**.
 
 ## 3. State
 

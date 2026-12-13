@@ -18,26 +18,19 @@ A tarefa agendada verifica **5 minutos após a inicialização e a cada 15 minut
 
 ## Recuperação
 
-Se o dispositivo estiver desligado ou suspenso no horário, o ponto é criado na **primeira verificação depois que ele volta** (5 minutos após a inicialização ou a próxima verificação de 15 minutos). Só **um** ponto é criado, quantos horários tenham sido perdidos.
+Se o dispositivo estiver desligado ou suspenso no horário, o ponto é criado na **primeira verificação depois que ele volta** (5 minutos após a inicialização ou a próxima verificação de 15 minutos). Só **um** ponto é criado, mesmo que vários horários tenham sido perdidos.
 
 ## Primeira execução
 
-Logo após a instalação, a primeira verificação cria um ponto (motivo `FirstRun`), para você confirmar a implantação na hora. Em um agendamento diário instalado de manhã, o horário de 12:00 do mesmo dia cria um segundo; daí em diante segue o agendamento.
+A primeira verificação do motor depois que a política chega cria um ponto (o log diz `Restore point due: FirstRun.`), para você confirmar a implantação na hora. Ela ainda respeita as condições: na bateria ou com um ponto recente você vê antes `WaitingForACPower` ou `SkippedRecentRestorePoint`. Em um agendamento diário instalado de manhã, o horário de 12:00 do mesmo dia cria um segundo; daí em diante segue o agendamento.
 
 ## Precisão
 
 * Até 15 minutos de atraso (o intervalo de verificação), mais o tempo que o dispositivo leva para acordar.
 * O limite de 24 horas do Windows entre pontos é liberado só na chamada do próprio motor, então intervalos menores que 24 horas funcionam. Veja [Arquitetura](Arquitetura#o-limite-de-24-horas-do-windows).
 * **Inicialização Rápida**: *Desligar* com a Inicialização Rápida ligada retoma um kernel hibernado e não é uma nova inicialização. *A cada inicialização* conta só reinícios e inicializações completas.
-* Atrasar o relógio não trava o agendamento: um `LastSatisfied` no futuro é ignorado.
+* Voltar o relógio não trava o agendamento: um `LastSatisfied` no futuro é ignorado.
 
 ## Escolhendo a frequência
 
-| Objetivo | Sugestão |
-| --- | --- |
-| Dispositivos de escritório | Diariamente às 12:00, retenção 10 |
-| Dispositivos com muita mudança (TI, desenvolvedores) | A cada 6 horas, retenção 20, pular se recente 60 min |
-| Antes do patch mensal | Mensalmente, dia 7, retenção 3 |
-| Quiosques e dispositivos compartilhados | A cada inicialização, retenção 5 |
-
-Mais em [Perfis de referência](Perfis-de-Referencia).
+Combinações prontas para escritório, notebooks, TI, quiosques e patch mensal estão em [Perfis de referência](Perfis-de-Referencia).

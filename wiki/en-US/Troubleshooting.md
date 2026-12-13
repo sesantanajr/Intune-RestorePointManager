@@ -10,10 +10,10 @@ Start with `LastResult` and `LastMessage` in [Verifying a device](Verifying-a-De
 | `NotEnabled` | *Turn on scheduled restore points* is not **Enabled** | Enable it in the profile |
 | Task missing | Engine not installed | Check the platform script status for the device; or use Remediations to self-repair |
 | `Failed`, message mentions `SystemProtectionOff` | System Protection is off for the Windows drive | Enable the [System Protection policy](Policy-Reference#4-turn-on-system-protection-on-the-windows-drive), or turn it on in *System Properties* |
-| `Failed`, "not enough space" or VSS error | Shadow storage too small or disk full | Raise *Maximum disk usage*; free disk space; check that the `VSS` service is not disabled |
+| `Failed`, message `SystemRestore.CreateRestorePoint returned <number>` (without the SystemProtectionOff hint) | Windows refused it: shadow storage too small, disk full or a VSS problem | Raise *Maximum disk usage*; free disk space; check that the `VSS` service is not disabled |
 | `DisabledByWindowsPolicy` | `DisableSR` policy (Computer Configuration > Administrative Templates > System > System Restore > *Turn off System Restore*) | Remove that setting from other profiles/GPOs |
 | Restore point at a different hour than expected | Device local time zone, device off at that time, or up to 15 minutes of delay | Expected: see [Frequency and schedule](Frequency-and-Schedule#precision) |
-| Two restore points on the first day | First check after install (`FirstRun`) plus the first scheduled slot | Expected, once |
+| Two restore points on the first day | First check after install plus the first scheduled slot | Expected, once |
 | *At every startup* does not create after a shutdown | Fast Startup: shutdown is not a new boot | Use *Restart*, or disable Fast Startup by your own policy |
 | Name shows a default date format | Invalid *Date format* or *Time format* | See the warning in the log and fix the format |
 | Old restore points disappear | Windows deletes the oldest when the space is full (any origin), or retention removed the solution's own ones | Raise *Maximum disk usage* or *Maximum number kept* |

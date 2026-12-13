@@ -2,7 +2,7 @@
 
 # Perfis de referência
 
-Combinações testadas. Configurações não citadas ficam no padrão. A *Proteção do Sistema* fica habilitada com 10 % em todas.
+Combinações sugeridas. Configurações não citadas ficam no padrão. A *Proteção do Sistema* fica habilitada com 10% em todas.
 
 ## Padrão: diário ao meio-dia
 
@@ -13,7 +13,7 @@ Combinações testadas. Configurações não citadas ficam no padrão. A *Prote�
 | Retenção | 10 |
 | Condições | Não criar na bateria; pular se recente 60 min |
 
-Cerca de 10 dias de histórico, um por dia útil. Um bom padrão para dispositivos de escritório. É o perfil usado no [manual passo a passo](Implantacao-no-Intune-Passo-a-Passo).
+Cerca de 10 dias de histórico, um por dia. Um bom padrão para dispositivos de escritório. É o perfil usado no [manual passo a passo](Implantacao-no-Intune-Passo-a-Passo).
 
 ## Notebooks que viajam
 
@@ -32,7 +32,7 @@ Reinícios depois de uma viagem também geram um ponto; o pulo de 4 horas evita 
 | Nome | `TI {COMPUTADOR} {DATA} {HORA}` |
 | Frequência | A cada 6 horas |
 | Retenção | 20 |
-| Proteção do Sistema | 15 % |
+| Proteção do Sistema | 15% |
 | Condições | Pular se recente 60 min |
 
 ## Mensal, antes do patch
@@ -54,5 +54,5 @@ Reinícios depois de uma viagem também geram um ponto; o pulo de 4 horas evita 
 ## Implantação em ondas
 
 1. Grupo piloto (2 a 5 dispositivos) por alguns dias: confira [Conferindo um dispositivo](Conferindo-um-Dispositivo).
-2. Uma onda com cerca de 10 % do parque por uma semana: acompanhe o espaço em disco e a saída das Correções.
+2. Uma onda com cerca de 10% do parque por uma semana: acompanhe o espaço em disco e a saída das Correções.
 3. Todos.

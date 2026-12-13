@@ -15,11 +15,7 @@ Intune accepts **one ADML**, in the *ADML file for the default language* slot (e
 
 Both write exactly the same registry values. You can switch later: delete the import (only when no profile uses it) and import again with the other ADML.
 
-## Steps
-
-See [Intune deployment step by step, part 1](Intune-Deployment-Step-by-Step#part-1-import-the-admx).
-
-![ADMX import](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/01-admx-import-files.png)
+The steps with screenshots are in [Intune deployment step by step, part 1](Intune-Deployment-Step-by-Step#part-1-import-the-admx).
 
 ## Why this ADMX imports cleanly
 

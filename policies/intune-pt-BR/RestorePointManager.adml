@@ -12,7 +12,7 @@
       <string id="EnableRestorePoints">Ativar pontos de restauração agendados</string>
       <string id="EnableRestorePoints_Help">Chave geral do Restore Point Manager.
 
-Habilitado: o dispositivo cria pontos de Restauração do Sistema conforme as demais políticas desta categoria. Se nenhuma outra política estiver configurada, cria um ponto por dia às 12:00 com o nome "Intune - aaaa-MM-dd HH:mm".
+Habilitado: o dispositivo cria pontos de Restauração do Sistema conforme as demais políticas desta categoria. Se nenhuma outra política estiver configurada, cria um ponto por dia às 12:00 com o nome "Intune - yyyy-MM-dd HH:mm".
 
 Desabilitado ou Não configurado: esta solução não cria nenhum ponto. Os pontos criados pelo próprio Windows (atualizações, drivers, instalação de aplicativos) não são afetados.
 

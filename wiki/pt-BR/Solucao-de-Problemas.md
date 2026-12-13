@@ -8,12 +8,12 @@ Comece por `LastResult` e `LastMessage` em [Conferindo um dispositivo](Conferind
 | --- | --- | --- |
 | Chave da política ausente | Perfil não atribuído ao dispositivo, ou ainda não sincronizado | Confira a atribuição (grupo de dispositivos); sincronize; veja o estado do perfil na página do dispositivo |
 | `NotEnabled` | *Ativar pontos de restauração agendados* não está **Enabled** | Habilite no perfil |
-| Tarefa ausente | Motor não instalado | Confira o status do script de plataforma no dispositivo; ou use Correções para autorreparo |
+| Tarefa ausente | Motor não instalado | Confira o status do script de plataforma no dispositivo; ou use Correções (*Remediations*) para autorreparo |
 | `Failed`, mensagem cita `SystemProtectionOff` | Proteção do Sistema desligada na unidade do Windows | Habilite a [política de Proteção do Sistema](Referencia-das-Politicas#4-ativar-a-proteção-do-sistema-na-unidade-do-windows), ou ligue em *Propriedades do Sistema* |
-| `Failed`, "espaço insuficiente" ou erro de VSS | Espaço das cópias de sombra pequeno ou disco cheio | Aumente o *Uso máximo do disco*; libere espaço; confira se o serviço `VSS` não está desabilitado |
+| `Failed`, mensagem `SystemRestore.CreateRestorePoint returned <número>` (sem a dica SystemProtectionOff) | O Windows recusou: espaço das cópias de sombra pequeno, disco cheio ou problema no VSS | Aumente o *Uso máximo do disco*; libere espaço; confira se o serviço `VSS` não está desabilitado |
 | `DisabledByWindowsPolicy` | Política `DisableSR` (Configuração do Computador > Modelos Administrativos > Sistema > Restauração do Sistema > *Desativar a Restauração do Sistema*) | Remova essa configuração de outros perfis/GPOs |
 | Ponto em horário diferente do esperado | Fuso horário local, dispositivo desligado no horário, ou até 15 minutos de atraso | Esperado: veja [Frequência e agendamento](Frequencia-e-Agendamento#precisão) |
-| Dois pontos no primeiro dia | Primeira verificação após a instalação (`FirstRun`) mais o primeiro horário agendado | Esperado, uma vez |
+| Dois pontos no primeiro dia | Primeira verificação após a instalação mais o primeiro horário agendado | Esperado, uma vez |
 | *A cada inicialização* não cria depois de desligar | Inicialização Rápida: desligar não é uma nova inicialização | Use *Reiniciar*, ou desligue a Inicialização Rápida por política própria |
 | Nome com formato de data padrão | *Formato da data* ou *da hora* inválido | Veja o aviso no log e corrija o formato |
 | Pontos antigos somem | O Windows apaga os mais antigos quando o espaço enche (de qualquer origem), ou a retenção removeu os da própria solução | Aumente o *Uso máximo do disco* ou a *Quantidade máxima de pontos* |

@@ -14,18 +14,7 @@ O perfil só grava a política. O **motor** (um script PowerShell e uma tarefa a
 
 ## Opção A. Script de plataforma
 
-**Devices** > **Scripts and remediations** > **Platform scripts** > **Add** > **Windows 10 and later**:
-
-| Configuração | Valor |
-| --- | --- |
-| Script location | `scripts/Install-RestorePointManager.ps1` |
-| Run this script using the logged on credentials | **No** |
-| Enforce script signature check | **No** (ou **Yes** se você assinar o script) |
-| Run script in 64 bit PowerShell Host | **Yes** |
-
-![Configurações do script de plataforma](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/20-script-settings.png)
-
-Prints passo a passo: [Implantação no Intune passo a passo, parte 3](Implantacao-no-Intune-Passo-a-Passo#parte-3-instalar-o-motor-com-um-script-de-plataforma).
+Siga a [Implantação no Intune passo a passo, parte 3](Implantacao-no-Intune-Passo-a-Passo#parte-3-instalar-o-motor): script `scripts\Install-RestorePointManager.ps1`, *logged on credentials* **No**, *signature check* **No**, 64 bits **Yes**.
 
 ## Opção B. Correções
 

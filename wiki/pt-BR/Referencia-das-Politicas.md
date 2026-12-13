@@ -73,7 +73,7 @@ O Windows só cria pontos quando a Proteção do Sistema está ligada na unidade
 
 | Estado | Efeito |
 | --- | --- |
-| Habilitado | Antes de cada ponto o motor executa `Enable-ComputerRestore` na unidade do Windows. Se o *Uso máximo do disco* for de 1 a 100, define o limite das cópias de sombra com `vssadmin resize shadowstorage` nessa porcentagem da unidade. 0 mantém o limite atual. |
+| Habilitado | Antes de cada ponto o motor executa `Enable-ComputerRestore` na unidade do Windows. Depois que um ponto é criado, se o *Uso máximo do disco* for de 1 a 100, define o limite das cópias de sombra com `vssadmin resize shadowstorage` nessa porcentagem da unidade (uma vez por valor; mudar o valor aplica de novo). 0 mantém o limite atual. |
 | Desabilitado / Não configurado | A Proteção do Sistema não é alterada. Se estiver desligada, toda tentativa falha (`LastResult = Failed`, a mensagem cita `SystemProtectionOff`). |
 
 | Valor no registro | Tipo | Valores |
@@ -81,7 +81,7 @@ O Windows só cria pontos quando a Proteção do Sistema está ligada na unidade
 | `EnsureSystemProtection` | REG_DWORD | 1 = ligar |
 | `MaxStoragePercent` | REG_DWORD | 0-100 (0 = não alterar) |
 
-> Quando o espaço enche, o **Windows** apaga os pontos mais antigos (de qualquer origem) para abrir espaço. Valores típicos: 5 a 10 %.
+> Quando o espaço enche, o **Windows** apaga os pontos mais antigos (de qualquer origem) para abrir espaço. Valores típicos: 5% a 10%.
 
 ![Proteção do Sistema](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/11-setting-system-protection.png)
 
@@ -111,4 +111,4 @@ O motor identifica os próprios pontos pelo número de sequência (`OwnedSequenc
 
 ## Combinações prontas
 
-Veja [Perfis de referência](Perfis-de-Referencia) para combinações testadas (diário padrão, notebooks, quiosques, antes do patch mensal).
+Veja [Perfis de referência](Perfis-de-Referencia) para combinações sugeridas (diário padrão, notebooks, quiosques, antes do patch mensal).

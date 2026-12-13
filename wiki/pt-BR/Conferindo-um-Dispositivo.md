@@ -19,7 +19,9 @@ Get-ScheduledTask -TaskPath '\Jornada365\' -TaskName RestorePointManager | Get-S
 Test-Path "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1"
 ```
 
-`LastTaskResult` 0 significa que a última execução terminou normalmente (seja qual for a decisão).
+`LastTaskResult`: 0 = a última execução terminou sem erro (seja qual for a decisão); 1 = o motor informou `Failed` ou `Error` (veja `LastResult`); 267011 = a tarefa ainda não rodou.
+
+No Intune, o resultado do script por dispositivo fica em **Devices** > **Scripts and remediations** > **Platform scripts** > o script > **Device status**.
 
 ## 3. Estado
 

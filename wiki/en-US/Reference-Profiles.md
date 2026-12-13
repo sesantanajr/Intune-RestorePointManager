@@ -2,7 +2,7 @@
 
 # Reference profiles
 
-Tested combinations. Unlisted settings stay at their defaults. *System Protection* is enabled with 10 % in all of them.
+Suggested combinations. Unlisted settings stay at their defaults. *System Protection* is enabled with 10 % in all of them.
 
 ## Standard: daily at noon
 
@@ -13,7 +13,7 @@ Tested combinations. Unlisted settings stay at their defaults. *System Protectio
 | Retention | 10 |
 | Conditions | Not on battery; skip if recent 60 min |
 
-About 10 days of history, one per working day. A good default for office devices. This is the profile used in the [step-by-step manual](Intune-Deployment-Step-by-Step).
+About 10 days of history, one per day. A good default for office devices. This is the profile used in the [step-by-step manual](Intune-Deployment-Step-by-Step).
 
 ## Laptops that travel
 

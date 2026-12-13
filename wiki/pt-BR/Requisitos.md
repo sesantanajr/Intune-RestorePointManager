@@ -6,7 +6,7 @@
 
 | Item | Requisito |
 | --- | --- |
-| Sistema operacional | Windows 10 versão 1809 ou posterior, Windows 11 (Pro, Enterprise, Education). A Restauração do Sistema não existe no Windows Server. |
+| Sistema operacional | Windows 10 versão 1809 ou posterior ou Windows 11, edições cliente (Pro, Enterprise, Education). A Restauração do Sistema não existe no Windows Server. |
 | PowerShell | Windows PowerShell 5.1 (nativo). Não precisa do PowerShell 7. |
 | Serviços | Cópias de Sombra de Volume (`VSS`) e Provedor de Cópias de Sombra de Software da Microsoft não podem estar desabilitados. |
 | Disco | Espaço livre na unidade do Windows para as cópias de sombra; a configuração de [Proteção do Sistema](Referencia-das-Politicas#4-ativar-a-proteção-do-sistema-na-unidade-do-windows) pode reservá-lo. |

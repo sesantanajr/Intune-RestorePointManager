@@ -8,17 +8,6 @@ Intune Restore Point Manager creates **Windows System Restore points on a schedu
 
 The current version is 1.0.0 (see the [changelog](https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/CHANGELOG.md)). MIT licensed, created for the [Jornada 365](https://jornada365.cloud) community. Not affiliated with Microsoft.
 
-## What you get
-
-| Feature | Details |
-| --- | --- |
-| Name with date and time | Template such as `Intune - {DATE} {TIME}` with your own date and time formats → `Intune - 2026-12-12 12:00` |
-| Frequency | Every N hours, daily, weekly, monthly or at every startup, with catch-up when the device was off |
-| System Protection | Turns it on for the Windows drive and sets the disk space limit (optional) |
-| Retention | Keeps the last N restore points created by this solution; never deletes the ones made by Windows |
-| Conditions | Waits for AC power on laptops; skips when another restore point is recent |
-| Reporting | State in the registry, log file, Application events, Remediations detection output |
-
 ## Start here
 
 1. [Requirements](Requirements): what the devices and the tenant need.

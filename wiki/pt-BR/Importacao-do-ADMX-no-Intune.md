@@ -15,11 +15,7 @@ O Intune aceita **um ADML**, no campo *ADML file for the default language* (en-U
 
 Os dois gravam exatamente os mesmos valores no registro. Dá para trocar depois: apague a importação (só quando nenhum perfil a usa) e importe de novo com o outro ADML.
 
-## Passos
-
-Veja [Implantação no Intune passo a passo, parte 1](Implantacao-no-Intune-Passo-a-Passo#parte-1-importar-o-admx).
-
-![Importação do ADMX](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/01-admx-import-files.png)
+Os passos com prints estão em [Implantação no Intune passo a passo, parte 1](Implantacao-no-Intune-Passo-a-Passo#parte-1-importar-o-admx).
 
 ## Por que este ADMX importa sem erro
 

@@ -73,7 +73,7 @@ Windows can only create restore points when System Protection is on for the driv
 
 | State | Effect |
 | --- | --- |
-| Enabled | Before each restore point the engine runs `Enable-ComputerRestore` on the Windows drive. If *Maximum disk usage* is 1-100, it sets the shadow storage limit with `vssadmin resize shadowstorage` to that percentage of the drive. 0 keeps the current limit. |
+| Enabled | Before each restore point the engine runs `Enable-ComputerRestore` on the Windows drive. After a restore point is created, if *Maximum disk usage* is 1-100, it sets the shadow storage limit with `vssadmin resize shadowstorage` to that percentage of the drive (once per value; changing the value applies it again). 0 keeps the current limit. |
 | Disabled / Not configured | System Protection is not changed. If it is off, every attempt fails (`LastResult = Failed`, message mentions `SystemProtectionOff`). |
 
 | Registry value | Type | Values |
@@ -111,4 +111,4 @@ The engine identifies its own restore points by sequence number (`OwnedSequences
 
 ## Ready-made combinations
 
-See [Reference profiles](Reference-Profiles) for tested combinations (standard daily, laptops, kiosks, before monthly patching).
+See [Reference profiles](Reference-Profiles) for suggested combinations (standard daily, laptops, kiosks, before monthly patching).

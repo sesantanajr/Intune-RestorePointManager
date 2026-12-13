@@ -22,7 +22,7 @@ If the device is off or asleep at the scheduled time, the restore point is creat
 
 ## First run
 
-Right after the install, the first check creates a restore point (reason `FirstRun`), so you can confirm the deployment immediately. On a daily schedule installed in the morning, the 12:00 slot of the same day creates a second one; from then on it follows the schedule.
+The engine's first check after the policy arrives creates a restore point (the log says `Restore point due: FirstRun.`), so you can confirm the deployment right away. It still respects the conditions: on battery or with a recent restore point you get `WaitingForACPower` or `SkippedRecentRestorePoint` first. On a daily schedule installed in the morning, the 12:00 slot of the same day creates a second one; from then on it follows the schedule.
 
 ## Precision
 
@@ -33,11 +33,4 @@ Right after the install, the first check creates a restore point (reason `FirstR
 
 ## Choosing a frequency
 
-| Goal | Suggestion |
-| --- | --- |
-| Standard office devices | Daily at 12:00, retention 10 |
-| Change-heavy devices (IT, developers) | Every 6 hours, retention 20, skip if recent 60 min |
-| Before monthly patching | Monthly, day 7, retention 3 |
-| Kiosks and shared devices | At every startup, retention 5 |
-
-More in [Reference profiles](Reference-Profiles).
+Ready combinations for offices, laptops, IT devices, kiosks and monthly patching are in [Reference profiles](Reference-Profiles).

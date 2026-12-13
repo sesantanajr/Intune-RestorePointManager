@@ -8,17 +8,6 @@ O Intune Restore Point Manager cria **pontos de restauração do Windows de form
 
 A versão atual é a 1.0.0 (veja o [changelog](https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/CHANGELOG.md)). Licença MIT, criado para a comunidade [Jornada 365](https://jornada365.cloud). Sem vínculo com a Microsoft.
 
-## O que você ganha
-
-| Recurso | Detalhes |
-| --- | --- |
-| Nome com data e hora | Modelo como `Intune - {DATA} {HORA}` com os formatos de data e hora que você quiser → `Intune - 12/12/2026 12:00` |
-| Frequência | A cada N horas, diária, semanal, mensal ou a cada inicialização, com recuperação quando o dispositivo estava desligado |
-| Proteção do Sistema | Liga na unidade do Windows e define o limite de espaço em disco (opcional) |
-| Retenção | Mantém os últimos N pontos criados pela solução; nunca apaga os criados pelo Windows |
-| Condições | Espera a tomada em notebooks; pula quando já existe um ponto recente |
-| Relatórios | Estado no registro, arquivo de log, eventos no log Aplicativo, saída da detecção nas Correções |
-
 ## Comece por aqui
 
 1. [Requisitos](Requisitos): o que os dispositivos e o tenant precisam.
