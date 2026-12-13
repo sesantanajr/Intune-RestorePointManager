@@ -36,6 +36,7 @@ The CI (`.github/workflows/ci.yml`) runs the static checks on Ubuntu and PSScrip
 ## Documentation assets
 
 ```bash
+python3 tools/package.py            # out/Intune-RestorePointManager.zip + SHA256SUMS.txt (release asset)
 python3 tools/diagrams.py --png     # docs/images/diagrams (needs cairosvg for PNG)
 python3 tools/check_links.py        # relative links in READMEs, docs and wiki
 bash tools/publish-wiki.sh          # dry run; add --push to publish the wiki

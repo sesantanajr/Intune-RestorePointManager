@@ -14,6 +14,12 @@
   <img alt="Microsoft Intune" src="https://img.shields.io/badge/Microsoft%20Intune-ADMX-0B1F33">
 </p>
 
+<p align="center">
+  <a href="https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip"><img src="assets/branding/download-button.png" alt="Download the latest release" width="380"></a>
+  <br>
+  <sub>One zip with the ADMX, the ADMLs (English, Portuguese and the Intune Portuguese UI) and the install, detection and uninstall scripts. <a href="https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest">Release notes and SHA-256</a>.</sub>
+</p>
+
 **Intune Restore Point Manager** creates Windows System Restore points on a schedule on devices managed with Microsoft Intune or Group Policy. You configure everything in an **ADMX/ADML policy**: the restore point name with date and time, how often, System Protection, retention and conditions. **No third-party software**: a built-in scheduled task runs the built-in Windows PowerShell and calls the native System Restore API.
 
 | | |
@@ -28,6 +34,8 @@
 ## Quick start
 
 > Full manual with a screenshot for every click: **[Intune deployment step by step](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Intune-Deployment-Step-by-Step)**.
+
+**0. Download** the [zip of the latest release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) and extract it.
 
 **1. Import the ADMX.** **Devices** > **Configuration** > **Import ADMX** > **Import**: `policies/RestorePointManager.admx` plus `policies/en-US/RestorePointManager.adml` (or `policies/intune-pt-BR/RestorePointManager.adml` for a Portuguese UI). Wait for **Available**.
 

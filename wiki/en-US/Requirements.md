@@ -28,7 +28,7 @@
 
 ## Files you need
 
-From the [latest release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest) or the `main` branch:
+All of them are in one zip: **[download the latest release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip)**. Or take them from the `main` branch:
 
 | File | Used in |
 | --- | --- |

@@ -14,6 +14,12 @@
   <img alt="Microsoft Intune" src="https://img.shields.io/badge/Microsoft%20Intune-ADMX-0B1F33">
 </p>
 
+<p align="center">
+  <a href="https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip"><img src="assets/branding/download-button.pt-BR.png" alt="Baixar a última versão" width="380"></a>
+  <br>
+  <sub>Um zip com o ADMX, os ADMLs (inglês, português e o da interface em português do Intune) e os scripts de instalação, detecção e desinstalação. <a href="https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest">Notas da versão e SHA-256</a>.</sub>
+</p>
+
 O **Intune Restore Point Manager** cria pontos de restauração do Windows de forma agendada em dispositivos gerenciados pelo Microsoft Intune ou por GPO. Tudo é configurado em uma **política ADMX/ADML**: o nome do ponto com data e hora, a frequência, a Proteção do Sistema, a retenção e as condições. **Sem software de terceiros**: uma tarefa agendada nativa executa o Windows PowerShell nativo e chama a API nativa da Restauração do Sistema.
 
 | | |
@@ -28,6 +34,8 @@ O **Intune Restore Point Manager** cria pontos de restauração do Windows de fo
 ## Início rápido
 
 > Manual completo com print de cada clique: **[Implantação no Intune passo a passo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-no-Intune-Passo-a-Passo)**.
+
+**0. Baixe** o [zip da última versão](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) e extraia.
 
 **1. Importe o ADMX.** **Devices** > **Configuration** > **Import ADMX** > **Import**: `policies/RestorePointManager.admx` mais `policies/intune-pt-BR/RestorePointManager.adml` (configurações em português) ou `policies/en-US/RestorePointManager.adml` (inglês). Aguarde **Available**.
 

@@ -36,6 +36,7 @@ O CI (`.github/workflows/ci.yml`) roda as verificações estáticas no Ubuntu e 
 ## Imagens da documentação
 
 ```bash
+python3 tools/package.py            # out/Intune-RestorePointManager.zip + SHA256SUMS.txt (arquivo da release)
 python3 tools/diagrams.py --png     # docs/images/diagrams (precisa do cairosvg para PNG)
 python3 tools/check_links.py        # links relativos nos READMEs, docs e wiki
 bash tools/publish-wiki.sh          # simulação; adicione --push para publicar a wiki
