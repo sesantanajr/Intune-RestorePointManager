@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RestorePointManager.admx
+  https://github.com/sesantanajr/Intune-RestorePointManager
+  Self-contained: no dependency on Windows.admx or any other namespace (required by the Intune ADMX import).
+  Machine policies only. Every value is written under HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager,
+  a location the Intune ADMX import accepts (SOFTWARE\Policies\Microsoft\* and SOFTWARE\Microsoft\* are blocked).
+-->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="j365rp" namespace="Jornada365.Policies.RestorePointManager" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_RestorePointManager_1_0" displayName="$(string.SUPPORTED_RestorePointManager_1_0)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Cat_Jornada365" displayName="$(string.Cat_Jornada365)" />
+    <category name="Cat_RestorePointManager" displayName="$(string.Cat_RestorePointManager)"><parentCategory ref="Cat_Jornada365" /></category>
+  </categories>
+  <policies>
+    <policy name="EnableRestorePoints" class="Machine" displayName="$(string.EnableRestorePoints)" explainText="$(string.EnableRestorePoints_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" valueName="Enabled">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="RestorePointName" class="Machine" displayName="$(string.RestorePointName)" explainText="$(string.RestorePointName_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.RestorePointName)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <elements>
+        <text id="NameTemplate" valueName="NameTemplate" required="true" maxLength="200" />
+        <text id="DateFormat" valueName="DateFormat" required="true" maxLength="40" />
+        <text id="TimeFormat" valueName="TimeFormat" required="true" maxLength="40" />
+        <enum id="RestorePointType" valueName="RestorePointType" required="true">
+          <item displayName="$(string.RestorePointType_ModifySettings)"><value><decimal value="12" /></value></item>
+          <item displayName="$(string.RestorePointType_ApplicationInstall)"><value><decimal value="0" /></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="RestorePointSchedule" class="Machine" displayName="$(string.RestorePointSchedule)" explainText="$(string.RestorePointSchedule_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.RestorePointSchedule)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <elements>
+        <enum id="Frequency" valueName="Frequency" required="true">
+          <item displayName="$(string.Frequency_Interval)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.Frequency_Daily)"><value><decimal value="2" /></value></item>
+          <item displayName="$(string.Frequency_Weekly)"><value><decimal value="3" /></value></item>
+          <item displayName="$(string.Frequency_Monthly)"><value><decimal value="4" /></value></item>
+          <item displayName="$(string.Frequency_Startup)"><value><decimal value="5" /></value></item>
+        </enum>
+        <decimal id="IntervalHours" valueName="IntervalHours" required="true" minValue="1" maxValue="720" />
+        <text id="TimeOfDay" valueName="TimeOfDay" required="true" maxLength="5" />
+        <enum id="DayOfWeek" valueName="DayOfWeek" required="true">
+          <item displayName="$(string.DayOfWeek_Sunday)"><value><decimal value="0" /></value></item>
+          <item displayName="$(string.DayOfWeek_Monday)"><value><decimal value="1" /></value></item>
+          <item displayName="$(string.DayOfWeek_Tuesday)"><value><decimal value="2" /></value></item>
+          <item displayName="$(string.DayOfWeek_Wednesday)"><value><decimal value="3" /></value></item>
+          <item displayName="$(string.DayOfWeek_Thursday)"><value><decimal value="4" /></value></item>
+          <item displayName="$(string.DayOfWeek_Friday)"><value><decimal value="5" /></value></item>
+          <item displayName="$(string.DayOfWeek_Saturday)"><value><decimal value="6" /></value></item>
+        </enum>
+        <decimal id="DayOfMonth" valueName="DayOfMonth" required="true" minValue="1" maxValue="31" />
+        <boolean id="CreateAtStartup" valueName="CreateAtStartup">
+          <trueValue><decimal value="1" /></trueValue>
+          <falseValue><decimal value="0" /></falseValue>
+        </boolean>
+      </elements>
+    </policy>
+    <policy name="SystemProtection" class="Machine" displayName="$(string.SystemProtection)" explainText="$(string.SystemProtection_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" valueName="EnsureSystemProtection" presentation="$(presentation.SystemProtection)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+      <elements>
+        <decimal id="MaxStoragePercent" valueName="MaxStoragePercent" required="true" minValue="0" maxValue="100" />
+      </elements>
+    </policy>
+    <policy name="Retention" class="Machine" displayName="$(string.Retention)" explainText="$(string.Retention_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.Retention)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <elements>
+        <decimal id="MaxRestorePoints" valueName="MaxRestorePoints" required="true" minValue="0" maxValue="64" />
+      </elements>
+    </policy>
+    <policy name="Conditions" class="Machine" displayName="$(string.Conditions)" explainText="$(string.Conditions_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.Conditions)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
+      <elements>
+        <boolean id="SkipOnBattery" valueName="SkipOnBattery">
+          <trueValue><decimal value="1" /></trueValue>
+          <falseValue><decimal value="0" /></falseValue>
+        </boolean>
+        <decimal id="SkipIfRecentMinutes" valueName="SkipIfRecentMinutes" required="true" minValue="0" maxValue="10080" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>
