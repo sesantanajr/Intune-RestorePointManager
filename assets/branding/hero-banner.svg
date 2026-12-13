@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t d">
+  <title id="t">Intune Restore Point Manager</title>
+  <desc id="d">Scheduled Windows System Restore points configured only by an ADMX policy in Microsoft Intune. Illustration of a restore point timeline.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1F33"/>
+      <stop offset="1" stop-color="#0C3340"/>
+    </linearGradient>
+    <linearGradient id="ic" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#0B5F73"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="400" fill="url(#bg)"/>
+  <rect width="1280" height="400" fill="url(#grid)"/>
+
+  <g transform="translate(72,76)">
+    <rect width="88" height="88" rx="20" fill="url(#ic)"/>
+    <g transform="scale(0.34375)">
+      <path d="M 60 128 A 68 68 0 1 0 128 60" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+      <path d="M 132 34 L 94 60 L 132 86 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M 128 128 L 128 94 M 128 128 L 154 144" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="128" cy="128" r="9" fill="#FFFFFF"/>
+    </g>
+  </g>
+  <text x="184" y="112" font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="19" fill="#5EEAD4" font-weight="600" letter-spacing="2">JORNADA 365 · MICROSOFT INTUNE</text>
+  <text x="184" y="156" font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="44" fill="#FFFFFF" font-weight="700">Restore Point Manager</text>
+  <text x="72" y="222" font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="22" fill="#CFE3EE">Scheduled Windows restore points, configured only by</text>
+  <text x="72" y="252" font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="22" fill="#CFE3EE">an ADMX policy. Name, date, time and frequency in Intune.</text>
+
+  <g font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="15" font-weight="600">
+    <rect x="72" y="292" width="132" height="34" rx="17" fill="#14B8A6" fill-opacity="0.16" stroke="#14B8A6" stroke-opacity="0.6"/>
+    <text x="138" y="314" text-anchor="middle" fill="#99F6E4">ADMX / ADML</text>
+    <rect x="216" y="292" width="200" height="34" rx="17" fill="#14B8A6" fill-opacity="0.16" stroke="#14B8A6" stroke-opacity="0.6"/>
+    <text x="316" y="314" text-anchor="middle" fill="#99F6E4">No third-party software</text>
+    <rect x="428" y="292" width="150" height="34" rx="17" fill="#14B8A6" fill-opacity="0.16" stroke="#14B8A6" stroke-opacity="0.6"/>
+    <text x="503" y="314" text-anchor="middle" fill="#99F6E4">Windows 10 / 11</text>
+  </g>
+
+  <!-- illustration: restore point list -->
+  <g transform="translate(760,64)" filter="url(#sh)" font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif">
+    <rect width="452" height="272" rx="14" fill="#F8FAFC"/>
+    <rect width="452" height="44" rx="14" fill="#E2EEF3"/>
+    <rect y="30" width="452" height="14" fill="#E2EEF3"/>
+    <circle cx="22" cy="22" r="6" fill="#F87171"/><circle cx="42" cy="22" r="6" fill="#FBBF24"/><circle cx="62" cy="22" r="6" fill="#34D399"/>
+    <text x="86" y="28" font-size="15" fill="#0B1F33" font-weight="600">System Restore points</text>
+    <text x="24" y="74" font-size="12" fill="#5B7083" font-weight="600">DESCRIPTION</text>
+    <text x="330" y="74" font-size="12" fill="#5B7083" font-weight="600">TYPE</text>
+    <line x1="20" y1="84" x2="432" y2="84" stroke="#D5E1E8"/>
+    <line x1="32" y1="116" x2="32" y2="222" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="3 4"/>
+    <g font-size="15" fill="#0B1F33">
+      <circle cx="32" cy="108" r="6" fill="#94A3B8"/><text x="48" y="113">Windows Update</text><text x="330" y="113" fill="#5B7083">Critical update</text>
+      <circle cx="32" cy="148" r="6" fill="#14B8A6"/><text x="48" y="153">Intune - 2026-12-10 12:00</text><text x="330" y="153" fill="#5B7083">System</text>
+      <circle cx="32" cy="188" r="6" fill="#14B8A6"/><text x="48" y="193">Intune - 2026-12-11 12:00</text><text x="330" y="193" fill="#5B7083">System</text>
+      <rect x="14" y="210" width="424" height="40" rx="8" fill="#14B8A6" fill-opacity="0.14"/>
+      <circle cx="32" cy="230" r="6" fill="#0D9488"/><text x="48" y="235" font-weight="700">Intune - 2026-12-12 12:00</text><text x="330" y="235" fill="#0D9488" font-weight="600">System</text>
+    </g>
+  </g>
+</svg>

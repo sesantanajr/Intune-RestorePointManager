@@ -1,211 +1,116 @@
-# Intune Restore Point Manager
+<p align="center">
+  <img src="assets/branding/hero-banner.png" alt="Intune Restore Point Manager: pontos de restauração agendados do Windows configurados só por uma política ADMX no Microsoft Intune" width="100%">
+</p>
 
-[English](README.md) | **Português (Brasil)**
+<p align="center">
+  <a href="README.md">English</a> · <b>Português (Brasil)</b> · <a href="https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Inicio"><b>Wiki</b></a>
+</p>
 
-Pontos de Restauração do Sistema agendados em dispositivos Windows gerenciados pelo Microsoft Intune,
-configurados **só por política ADMX/ADML** (Modelos Administrativos importados) ou por Política de Grupo.
+<p align="center">
+  <a href="https://github.com/sesantanajr/Intune-RestorePointManager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sesantanajr/Intune-RestorePointManager/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licença: MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg"></a>
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0B5F73">
+  <img alt="Windows PowerShell 5.1" src="https://img.shields.io/badge/PowerShell-5.1-14B8A6">
+  <img alt="Microsoft Intune" src="https://img.shields.io/badge/Microsoft%20Intune-ADMX-0B1F33">
+</p>
 
-- Nome do ponto com **prefixo + data + hora** no formato que você escolher (`Intune - 12/12/2026 14:30`).
-- **Frequência**: a cada N horas, diária, semanal, mensal ou a cada inicialização, com recuperação
-  automática se o dispositivo estava desligado.
-- Liga a **Proteção do Sistema** na unidade do Windows e limita o espaço em disco (opcional).
-- **Retenção**: apaga só os pontos antigos criados pela solução; nunca os do Windows.
-- **Nenhum software de terceiros**: Windows PowerShell 5.1, Agendador de Tarefas, WMI (`SystemRestore`),
-  `vssadmin` e `srclient.dll`, todos nativos do Windows.
+O **Intune Restore Point Manager** cria pontos de restauração do Windows de forma agendada em dispositivos gerenciados pelo Microsoft Intune ou por GPO. Tudo é configurado em uma **política ADMX/ADML**: o nome do ponto com data e hora, a frequência, a Proteção do Sistema, a retenção e as condições. **Sem software de terceiros**: uma tarefa agendada nativa executa o Windows PowerShell nativo e chama a API nativa da Restauração do Sistema.
+
+| | |
+| --- | --- |
+| 🕒 **Nome com data e hora** | `Intune - {DATA} {HORA}` com os seus formatos → `Intune - 12/12/2026 12:00` |
+| 🔁 **Frequência** | A cada N horas, diária, semanal, mensal ou a cada inicialização, com recuperação quando o dispositivo estava desligado |
+| 🛡️ **Proteção do Sistema** | Liga na unidade do Windows e define o limite de disco |
+| 🧹 **Retenção** | Mantém os últimos N pontos que criou; nunca apaga os do Windows |
+| 🔋 **Condições** | Espera a tomada; pula quando já existe um ponto recente |
+| 📊 **Relatórios** | Estado no registro, log, eventos no log Aplicativo, saída da detecção nas Correções |
+
+## Início rápido
+
+> Manual completo com print de cada clique: **[Implantação no Intune passo a passo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-no-Intune-Passo-a-Passo)**.
+
+**1. Importe o ADMX.** **Devices** > **Configuration** > **Import ADMX** > **Import**: `policies/RestorePointManager.admx` mais `policies/intune-pt-BR/RestorePointManager.adml` (configurações em português) ou `policies/en-US/RestorePointManager.adml` (inglês). Aguarde **Available**.
+
+<p align="center"><img src="docs/images/intune/03-admx-imported-available.png" alt="ADMX importado com status Available" width="88%"></p>
+
+**2. Crie o perfil.** **Create** > **New policy** > *Windows 10 and later* > *Templates* > **Imported Administrative templates**. Em **Computer Configuration** > **Jornada 365** > **Pontos de Restauração** (ou *Restore Point Manager* com o ADML em inglês), habilite as seis configurações:
+
+<p align="center"><img src="docs/images/intune/14-profile-all-enabled.png" alt="As seis configurações habilitadas" width="88%"></p>
+
+| Configuração | Exemplo |
+| --- | --- |
+| Ativar pontos de restauração agendados | **Habilitado** (obrigatória) |
+| Nome do ponto de restauração | `Intune - {DATA} {HORA}`, data `dd/MM/yyyy`, hora `HH:mm` |
+| Frequência dos pontos de restauração | Diariamente às `12:00` |
+| Ativar a Proteção do Sistema na unidade do Windows | Habilitado, `10` % |
+| Quantidade máxima de pontos mantidos | `10` |
+| Condições para criar pontos de restauração | Não criar na bateria; pular se houve um nos últimos `60` min |
+
+**3. Instale o motor.** **Scripts and remediations** > **Platform scripts** > **Add**: `scripts/Install-RestorePointManager.ps1`, credenciais do usuário **No**, verificação de assinatura **No**, 64 bits **Yes**. Ou use [Correções](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Opcoes-de-Instalacao-do-Motor) para autorreparo e relatório.
+
+<p align="center"><img src="docs/images/intune/20-script-settings.png" alt="Configurações do script de plataforma" width="88%"></p>
+
+**4. Confira um dispositivo piloto.** Após a próxima sincronização, `Get-ComputerRestorePoint` lista `Intune - 12/12/2026 12:00` e `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` mostra `LastResult = Created`.
 
 ## Como funciona
 
-```text
-Intune (Modelos Administrativos importados)
-   │  grava a política no registro
-   ▼
-HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager   ← única fonte de configuração
-   │  lida a cada 15 min e 5 min após a inicialização
-   ▼
-Tarefa Agendada \Jornada365\RestorePointManager (SYSTEM)
-   └─ %ProgramData%\Jornada365\RestorePointManager\RestorePointManager.ps1
-        ├─ decide se um ponto é devido (frequência, bateria, ponto recente)
-        ├─ SystemRestore.CreateRestorePoint (WMI nativo) com o nome resolvido
-        ├─ grava o estado em HKLM\SOFTWARE\Jornada365\RestorePointManager\State
-        └─ log em ...\Logs e eventos no log Aplicativo (origem RestorePointManager)
-```
+<p align="center"><img src="docs/images/diagrams/architecture-pt.png" alt="Arquitetura: o perfil do Intune grava a política, uma tarefa agendada executa o motor, o motor cria o ponto" width="92%"></p>
 
-**Por que existe uma tarefa agendada?** O Windows não tem nenhum valor de registro que crie pontos de
-restauração em um horário com um nome personalizado: o registro só guarda configurações. Alguém precisa
-ler a política e chamar a API de Restauração do Sistema, e o jeito mais nativo é uma Tarefa Agendada do
-próprio Windows executando o PowerShell do próprio Windows. A tarefa não tem configuração própria: tudo
-vem do ADMX, e mudar a política no Intune muda o comportamento na próxima verificação.
+O Windows não tem um valor de registro que crie pontos agendados com nome personalizado; o registro só guarda configurações. Por isso o perfil grava a política em `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager` e uma tarefa agendada nativa (`\Jornada365\RestorePointManager`, como SYSTEM, 5 minutos após a inicialização e a cada 15 minutos) executa o motor que a lê. A tarefa não tem configuração própria: mude a política no Intune e a próxima verificação já segue.
 
-**Limite de 24 horas do Windows.** Por padrão o Windows ignora um novo ponto se já existe outro com menos
-de 24 horas (`SystemRestorePointCreationFrequency`, 1440 min). O motor zera esse valor só durante a sua
-chamada e devolve o valor original logo depois, então os instaladores e o Windows Update continuam com o
-comportamento padrão.
+<details>
+<summary><b>O que o motor decide em cada verificação</b></summary>
+
+<p align="center"><img src="docs/images/diagrams/decision-flow-pt.png" alt="Fluxo de decisão do motor" width="88%"></p>
+
+O Windows ignora um novo ponto quando outro tem menos de 24 horas (`SystemRestorePointCreationFrequency`). O motor libera esse limite só durante a própria chamada e o restaura logo depois, então o Windows Update e os instaladores mantêm o comportamento padrão.
+</details>
+
+## Documentação
+
+| | |
+| --- | --- |
+| 🚀 [Implantação no Intune passo a passo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-no-Intune-Passo-a-Passo) | Importação, perfil, motor e piloto, com 21 prints |
+| ⚙️ [Referência das políticas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Referencia-das-Politicas) | O que cada configuração faz, valores e registro |
+| 🏷️ [Nome do ponto de restauração](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Nome-do-Ponto-de-Restauracao) | Marcadores, formatos de data e hora, exemplos |
+| 📅 [Frequência e agendamento](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Frequencia-e-Agendamento) | Cada frequência, recuperação, precisão |
+| 🧩 [Perfis de referência](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Perfis-de-Referencia) | Combinações prontas para escritório, notebooks, TI, quiosques |
+| 🔎 [Conferindo um dispositivo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Conferindo-um-Dispositivo) | Estado, log, eventos e resultados |
+| 🛠️ [Solução de problemas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Solucao-de-Problemas) | Sintomas, causas e correções |
+| 🔐 [Modelo de segurança](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Modelo-de-Seguranca) | Identidade, ACLs, integridade, limites |
 
 ## Conteúdo
 
-| Caminho | Para quê |
+| Caminho | Finalidade |
 | --- | --- |
-| `policies/RestorePointManager.admx` | Definições da política (autocontido, sem dependência do `Windows.admx`) |
-| `policies/en-US/RestorePointManager.adml` | Textos em inglês (Política de Grupo e Intune) |
-| `policies/pt-BR/RestorePointManager.adml` | Textos em português (Política de Grupo, Central Store) |
-| `policies/intune-pt-BR/RestorePointManager.adml` | O mesmo ADML pt-BR, para enviar ao Intune e ver o painel em português |
-| `scripts/Install-RestorePointManager.ps1` | Instala/atualiza o motor (script de plataforma ou correção do Intune) |
-| `scripts/Detect-RestorePointManager.ps1` | Script de detecção de Correções (Remediations), também serve como relatório |
-| `scripts/Uninstall-RestorePointManager.ps1` | Remove o motor (mantém os pontos já criados) |
-| `src/` | Fonte do motor e dos modelos; `python3 tools/build.py` gera `scripts/` |
+| `policies/RestorePointManager.admx` | Definições das políticas (autocontido, sem depender do `Windows.admx`) |
+| `policies/en-US/RestorePointManager.adml` | Textos em inglês (Intune e GPO) |
+| `policies/pt-BR/RestorePointManager.adml` | Textos em português (Central Store da GPO) |
+| `policies/intune-pt-BR/RestorePointManager.adml` | O mesmo ADML pt-BR, para enviar ao Intune com interface em português |
+| `scripts/Install-RestorePointManager.ps1` | Instala ou atualiza o motor (script de plataforma ou correção) |
+| `scripts/Detect-RestorePointManager.ps1` | Script de detecção das Correções, também um relatório de status |
+| `scripts/Uninstall-RestorePointManager.ps1` | Remove o motor (mantém os pontos existentes) |
+| `src/` | Fontes do motor e dos modelos; `python3 tools/build.py` gera `scripts/` |
+| `wiki/` | Fonte da wiki (inglês e português) |
 
-## Implantação no Intune
+## Requisitos e limites
 
-### 1. Importar o ADMX
+* Windows 10 1809 ou posterior e Windows 11, edições cliente. A Restauração do Sistema não existe no Windows Server.
+* Até 15 minutos de atraso em relação ao horário; agendamento na hora local do dispositivo.
+* Ponto de restauração **não é backup**: cobre arquivos de sistema, drivers, programas e registro, não os arquivos do usuário.
+* Validado no CI em Windows Server 2025 (instalação, ACL, tarefa, detecção, desinstalação, lógica de agendamento e nome) e por uma importação real do ADMX no Intune. A criação do ponto precisa de um Windows 10/11 cliente: comece por um grupo piloto.
 
-1. [Centro de administração do Intune](https://intune.microsoft.com) > **Dispositivos** > **Configuração** >
-   aba **Importar ADMX** > **Importar**.
-2. Arquivo ADMX: `policies/RestorePointManager.admx`.
-3. Arquivo ADML: `policies/en-US/RestorePointManager.adml` (painel em inglês) **ou**
-   `policies/intune-pt-BR/RestorePointManager.adml` (painel em português). A importação do Intune só aceita
-   um ADML, na vaga en-US; o conteúdo pode estar em português.
-4. Aguarde o status **Disponível**.
-
-### 2. Criar o perfil com as configurações
-
-1. **Dispositivos** > **Configuração** > **Criar** > **Nova política** > Plataforma **Windows 10 e posterior** >
-   Tipo **Modelos** > **Modelos Administrativos importados (Versão prévia)**.
-2. Em **Configuração do Computador** > **Jornada 365** > **Pontos de Restauração** (ou
-   **Restore Point Manager** com o ADML em inglês), configure:
-
-| Política | Exemplo |
-| --- | --- |
-| Ativar pontos de restauração agendados | **Habilitado** (obrigatório) |
-| Nome do ponto de restauração | Modelo `Intune - {DATA} {HORA}`, data `dd/MM/yyyy`, hora `HH:mm` |
-| Frequência dos pontos de restauração | Diariamente, `12:00` (ou semanal/mensal/a cada N horas/a cada inicialização) |
-| Ativar a Proteção do Sistema na unidade do Windows | Habilitado, uso máximo `10` % |
-| Quantidade máxima de pontos mantidos | `10` (0 = sem limite) |
-| Condições para criar pontos de restauração | Não criar na bateria; pular se houve ponto nos últimos `60` min |
-
-3. Atribua a um grupo de dispositivos.
-
-### 3. Instalar o motor (escolha uma opção)
-
-**Opção A, script de plataforma (qualquer licença do Intune)**: **Dispositivos** > **Scripts e correções** >
-**Scripts de plataforma** > **Adicionar** > **Windows 10 e posterior**:
-
-- Script: `scripts/Install-RestorePointManager.ps1`
-- Executar este script usando as credenciais conectadas: **Não** (roda como SYSTEM)
-- Impor verificação de assinatura do script: **Não**
-- Executar script no host do PowerShell de 64 bits: **Sim**
-- Atribua ao mesmo grupo do perfil.
-
-**Opção B, Correções (Remediations; exige Windows Enterprise E3/E5 ou equivalente)**: **Dispositivos** >
-**Scripts e correções** > **Correções** > **Criar**:
-
-- Script de detecção: `scripts/Detect-RestorePointManager.ps1`
-- Script de correção: `scripts/Install-RestorePointManager.ps1`
-- Executar com as credenciais conectadas: **Não**; assinatura: **Não**; PowerShell de 64 bits: **Sim**
-- Agendamento: diário. A detecção reinstala o motor se ele sumir, for alterado ou ficar desatualizado, e a
-  coluna **Saída da detecção antes da correção** mostra o último resultado e o último ponto criado.
-
-A ordem não importa: sem política o motor não faz nada (`NotEnabled`); sem motor a política só fica no
-registro.
-
-## Nome do ponto
-
-| Marcador | Valor |
-| --- | --- |
-| `{DATA}` ou `{DATE}` | Data no **Formato da data** |
-| `{HORA}` ou `{TIME}` | Hora no **Formato da hora** |
-| `{COMPUTADOR}` ou `{COMPUTER}` | Nome do dispositivo |
-
-Os formatos são do .NET com cultura invariável (`/` e `:` ficam como digitados). Exemplos:
-
-| Modelo | Data | Hora | Resultado |
-| --- | --- | --- | --- |
-| `Intune - {DATA} {HORA}` | `dd/MM/yyyy` | `HH:mm` | `Intune - 12/12/2026 14:30` |
-| `Ponto {DATA}` | `yyyy-MM-dd` | `HH:mm` | `Ponto 2026-12-12` |
-| `TI {COMPUTADOR} {DATA} {HORA}` | `dd-MM-yy` | `HH'h'mm` | `TI PC-0042 12-12-26 14h30` |
-| `Antes da manutenção` | `dd/MM/yyyy` | `HH:mm` | `Antes da manutenção 12/12/2026 14:30` (data e hora acrescentadas) |
-
-## Valores no registro
-
-Chave: `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager`
-
-| Valor | Tipo | Padrão (não configurado) | Significado |
-| --- | --- | --- | --- |
-| `Enabled` | DWORD | 0 | 1 = criar pontos |
-| `NameTemplate` | SZ | `Intune - {DATE} {TIME}` | Modelo do nome |
-| `DateFormat` / `TimeFormat` | SZ | `yyyy-MM-dd` / `HH:mm` | Formatos |
-| `RestorePointType` | DWORD | 12 | 12 = alteração de configurações, 0 = instalação de aplicativo |
-| `Frequency` | DWORD | 2 | 1 = a cada N horas, 2 = diária, 3 = semanal, 4 = mensal, 5 = a cada inicialização |
-| `IntervalHours` | DWORD | 24 | 1-720 |
-| `TimeOfDay` | SZ | `12:00` | HH:mm local |
-| `DayOfWeek` | DWORD | 1 | 0 = domingo ... 6 = sábado |
-| `DayOfMonth` | DWORD | 1 | 1-31 (último dia em meses mais curtos) |
-| `CreateAtStartup` | DWORD | 0 | 1 = também a cada inicialização |
-| `EnsureSystemProtection` | DWORD | 0 | 1 = ligar a Proteção do Sistema |
-| `MaxStoragePercent` | DWORD | 0 | 1-100 % do disco; 0 = não alterar |
-| `MaxRestorePoints` | DWORD | 0 | 0-64; 0 = sem limite |
-| `SkipOnBattery` | DWORD | 0 | 1 = esperar a tomada |
-| `SkipIfRecentMinutes` | DWORD | 0 | 0-10080 |
-
-Para testar sem o Intune (PowerShell como administrador):
-
-```powershell
-$k = 'HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager'
-New-Item $k -Force | Out-Null
-New-ItemProperty $k -Name Enabled -Value 1 -PropertyType DWord -Force
-New-ItemProperty $k -Name NameTemplate -Value 'Teste {DATA} {HORA}' -PropertyType String -Force
-New-ItemProperty $k -Name DateFormat -Value 'dd/MM/yyyy' -PropertyType String -Force
-New-ItemProperty $k -Name EnsureSystemProtection -Value 1 -PropertyType DWord -Force
-.\scripts\Install-RestorePointManager.ps1
-```
-
-## Verificar no dispositivo
-
-- Pontos: `rstrui.exe` ou `Get-ComputerRestorePoint`.
-- Estado: `Get-ItemProperty HKLM:\SOFTWARE\Jornada365\RestorePointManager\State`
-  (`LastResult`, `LastMessage`, `LastRun`, `LastCreatedName`, `LastCreatedTime`).
-- Log: `%ProgramData%\Jornada365\RestorePointManager\Logs\RestorePointManager.log`.
-- Eventos: Visualizador de Eventos > Logs do Windows > Aplicativo, origem `RestorePointManager`
-  (1000 criado, 1001 falhou, 1002 removido pela retenção, 1003 pulado por ponto recente).
-- Criar um ponto agora, ignorando o agendamento:
-  `powershell -ExecutionPolicy Bypass -File "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1" -Force`
-
-| `LastResult` | Significado |
-| --- | --- |
-| `Created` | Ponto criado |
-| `NotDue` | Nada a fazer agora |
-| `NotEnabled` | Política "Ativar pontos de restauração agendados" não habilitada |
-| `WaitingForACPower` | Ponto devido, esperando a tomada |
-| `SkippedRecentRestorePoint` | Já havia um ponto recente; o período foi considerado cumprido |
-| `DisabledByWindowsPolicy` | A Restauração do Sistema está desligada por política do Windows (`DisableSR`) |
-| `Failed` | O Windows recusou o ponto (veja `LastMessage`; quase sempre a Proteção do Sistema desligada) |
-
-## Limitações conhecidas
-
-- **Só Windows 10/11 cliente.** A Restauração do Sistema não existe no Windows Server.
-- **Precisão de até 15 minutos**: o motor verifica a cada 15 minutos.
-- **Inicialização rápida**: "Desligar" com a Inicialização Rápida não é uma inicialização nova; a frequência
-  "a cada inicialização" só conta reinícios e inicializações completas.
-- **Política de execução AllSigned por GPO** (`MachinePolicy`) bloqueia scripts sem assinatura, mesmo com
-  `-ExecutionPolicy Bypass`; assine os scripts nesse cenário.
-- Ponto de restauração **não é backup**: guarda sistema, drivers, programas e registro, não os arquivos do usuário.
-- A importação de ADMX do Intune aceita só um ADML (vaga en-US); por isso existe `policies/intune-pt-BR`.
-- Validado no CI (Windows Server 2025): instalação, ACL, tarefa como SYSTEM, detecção, desinstalação e a
-  lógica de agendamento/nome. A criação real de ponto precisa de Windows 10/11 cliente: teste em um
-  dispositivo piloto antes de ampliar a atribuição.
+Mais em [Limitações conhecidas](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Limitacoes-Conhecidas).
 
 ## Desenvolvimento
 
 ```bash
-python3 tools/build.py            # gera scripts/ a partir de src/
-python3 tools/build.py --check    # CI: falha se scripts/ estiver desatualizado
-python3 -m unittest discover -s tests -v
+python3 tools/build.py --check && python3 -m unittest discover -s tests -v
+python3 tools/check_links.py
 ```
 
-```powershell
-Invoke-Pester .\tests\RestorePointManager.Tests.ps1 -Output Detailed   # unitários
-Invoke-Pester .\tests\Install.E2E.Tests.ps1 -Output Detailed           # altera a máquina; como administrador
-```
+Veja [Compilando o código](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Compilando-o-Codigo).
 
 ## Licença
 
-MIT. Sérgio Sant'Ana Júnior / Jornada 365.
+[MIT](LICENSE) · Sérgio Sant'Ana Júnior. Criado para a comunidade [Jornada 365](https://jornada365.cloud). Sem vínculo com a Microsoft.
