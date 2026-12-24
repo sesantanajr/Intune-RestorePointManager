@@ -2,83 +2,107 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
-  workflow_dispatch:
+  # The release workflow runs the same jobs and publishes the packages that passed.
+  workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
 
 jobs:
-  static:
-    name: ADMX/ADML and generated scripts
+  documents:
+    name: Policies and documentation
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Generated scripts are up to date
-        run: python3 tools/build.py --check
-      - name: ADMX/ADML consistency (XML only, not an Intune import)
-        run: python3 -m unittest discover -s tests -v
-      - name: Relative links in READMEs and wiki
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The extra policies match the main ones
+        run: python3 tools/build-policies.py --check
+      - name: Links in the READMEs and in the wiki
         run: python3 tools/check_links.py
 
-  windows:
-    name: PSScriptAnalyzer, Pester and end-to-end (Windows PowerShell 5.1)
+  build:
+    name: Build and unit tests
     runs-on: windows-2025
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Pester 5.7.1 and PSScriptAnalyzer
-        shell: powershell
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust, in the version of rust-toolchain.toml
         run: |
-          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-          if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue)) {
-            Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
+          rustup toolchain install
+          rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- --deny warnings
+      - name: Unit tests
+        run: cargo test --locked
+      - name: PowerShell scripts
+        run: |
+          $found = 'scripts', 'tools', 'tests' | ForEach-Object { Invoke-ScriptAnalyzer $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 }
+          foreach ($item in $found) { "::error file=$($item.ScriptPath),line=$($item.Line)::$($item.RuleName): $($item.Message)" }
+          if ($found) { exit 1 }
+      - name: Executables
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($build in @{ x64 = 'x86_64-pc-windows-msvc' }, @{ arm64 = 'aarch64-pc-windows-msvc' }) {
+            $architecture, $target = $build.Keys[0], $build.Values[0]
+            cargo build --locked --release --target $target
+            $null = New-Item "out/bin/$architecture" -ItemType Directory
+            Copy-Item "target/$target/release/RestorePointManager.exe" "out/bin/$architecture"
           }
-          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
-          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
-      - name: PSScriptAnalyzer
-        shell: powershell
+      - name: Packages
         run: |
-          $r = @('src', 'scripts') | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 }
-          $r | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 300 | Write-Host
-          if (@($r | Where-Object Severity -eq 'Error').Count) { throw 'PSScriptAnalyzer found errors.' }
-      - name: Pester unit tests
-        shell: powershell
-        run: |
-          Import-Module Pester -RequiredVersion 5.7.1
-          $c = New-PesterConfiguration
-          $c.Run.Path = 'tests/RestorePointManager.Tests.ps1'
-          $c.Run.Exit = $true
-          $c.TestResult.Enabled = $true
-          $c.TestResult.OutputPath = 'out/pester-unit.xml'
-          $c.Output.Verbosity = 'Detailed'
-          Invoke-Pester -Configuration $c
-      - name: Pester end-to-end (install, scheduled task as SYSTEM, detection, uninstall)
-        shell: powershell
-        run: |
-          Import-Module Pester -RequiredVersion 5.7.1
-          $c = New-PesterConfiguration
-          $c.Run.Path = 'tests/Install.E2E.Tests.ps1'
-          $c.Run.Exit = $true
-          $c.TestResult.Enabled = $true
-          $c.TestResult.OutputPath = 'out/pester-e2e.xml'
-          $c.Output.Verbosity = 'Detailed'
-          Invoke-Pester -Configuration $c
-      - name: Engine log
-        if: always()
-        shell: powershell
-        run: Get-Content "$env:ProgramData\Jornada365\RestorePointManager\Logs\*.log" -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v4
-        if: always()
+          # A package with a higher version, only to test upgrades.
+          ./tools/build-packages.ps1 -Version 99.0.0 -MsiOnly
+          $null = New-Item out/next -ItemType Directory
+          Move-Item out/*.msi out/next
+          ./tools/build-packages.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
+          name: packages
+          path: out/*.*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next
+          path: out/next
+          retention-days: 1
+
+  install:
+    name: Install and use on ${{ matrix.windows }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { windows: Windows 11, runner: windows-11-arm }
+          - { windows: Windows Server 2025, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version 1.0, to test the upgrade
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v1.0.0
+          path: v1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
           path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next
+          path: out/next
+      - name: Install, use, repair, upgrade and uninstall
+        shell: pwsh
+        run: ./tests/Installer.E2E.ps1 -PreviousVersion v1/scripts/Install-RestorePointManager.ps1 -NextPackages out/next

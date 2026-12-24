@@ -1,13 +1,11 @@
 @{
     Severity     = @('Error', 'Warning')
     ExcludeRules = @(
-        # Scripts run unattended by Intune; Write-Output is used for the Intune output column.
+        # Progress of the build and of the tests.
         'PSAvoidUsingWriteHost'
+        # Internal functions, never used interactively.
+        'PSUseShouldProcessForStateChangingFunctions'
+        # Files are UTF-8 without a byte order mark. The scripts for Windows PowerShell 5.1 are ASCII.
+        'PSUseBOMForUnicodeEncodedFile'
     )
-    Rules        = @{
-        PSUseCompatibleSyntax = @{
-            Enable         = $true
-            TargetVersions = @('5.1')
-        }
-    }
 }
