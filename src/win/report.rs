@@ -14,6 +14,9 @@ use std::io::Write;
 /// Days without a run after which the scheduled task is considered broken. Long, because devices take vacations.
 const STALE_DAYS: i64 = 7;
 
+/// Hours a new installation has for its first run, which waits for Windows Installer and for the device to start.
+const FIRST_RUN_HOURS: i64 = 24;
+
 /// Prints a line. A closed pipe is not an error.
 pub fn print(text: &str) {
     let _ = writeln!(std::io::stdout().lock(), "{text}");
@@ -161,20 +164,29 @@ pub fn list(json: bool) -> Result<bool, Failure> {
 pub fn detect() -> Result<bool, Failure> {
     let status = Status::read()?;
     let text = |name| status.text(name).unwrap_or_else(|| "-".to_owned());
+    let now = device::now();
+    let is_new = status
+        .time(state::INSTALLED_AT)
+        .is_some_and(|installed| (0..FIRST_RUN_HOURS * 60).contains(&now.minutes_since(installed)));
     let problem = match task::status() {
         Ok(None) => Some("the scheduled task is missing".to_owned()),
         Ok(Some(task)) if !task.enabled => Some("the scheduled task is disabled".to_owned()),
         // Without permission to see the task, the last run says enough.
         _ => match status.time(state::LAST_RUN) {
+            None if is_new => None,
             None => Some("the engine never ran".to_owned()),
-            Some(last) if device::now().0 - last.0 > STALE_DAYS * TICKS_PER_DAY => {
+            Some(last) if now.0 - last.0 > STALE_DAYS * TICKS_PER_DAY => {
                 Some(format!("the engine has not run since {}", status.local(state::LAST_RUN)))
             }
             Some(_) if text(state::HEALTH) == "Failing" => Some(text(state::LAST_MESSAGE)),
             Some(_) => None,
         },
     };
-    let health = if problem.is_some() { "Problem".to_owned() } else { text(state::HEALTH) };
+    let health = match status.text(state::HEALTH) {
+        _ if problem.is_some() => "Problem".to_owned(),
+        Some(health) => health,
+        None => "Installed, waiting for the first run".to_owned(),
+    };
     let mut line = format!(
         "{health} | {VERSION} | Result: {} | Last check: {} | Last restore point: {} ({})",
         text(state::LAST_RESULT),

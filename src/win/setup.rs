@@ -11,20 +11,23 @@ use std::time::Duration;
 /// A restore point takes less than a minute; Windows gives up after ten.
 const PATIENCE: Duration = Duration::from_secs(180);
 
-pub fn install(start: bool) -> Result<(), Failure> {
+pub fn install() -> Result<(), Failure> {
     let log = Log::new(true);
-    log.write(Level::Info, &format!("Installing version {VERSION}."));
-    if let Some(removed) = previous::remove()? {
-        log.write(Level::Info, &format!("Version 1 removed: {removed}."));
-    }
     let program = std::env::current_exe().map_err(|error| io_failure("Finding the program", &error))?;
     task::register(&program)?;
     let mut store = RegistryStore::writable()?;
     store.set_text(state::INSTALLED_VERSION, VERSION)?;
     state::set_time(&mut store, state::INSTALLED_AT, device::now(), &device::WindowsZone)?;
     log.write(Level::Info, &format!("Version {VERSION} installed."));
-    if start && let Err(failure) = task::start() {
-        // It starts by itself in 15 minutes at most.
+
+    // Only now, so that a device never ends without any version. The engine tries again in every run.
+    match previous::remove() {
+        Ok(None) => {}
+        Ok(Some(removed)) => log.write(Level::Info, &format!("Version 1 removed: {removed}.")),
+        Err(failure) => log.write(Level::Warning, &format!("Version 1 could not be removed: {failure}")),
+    }
+    if let Err(failure) = task::start() {
+        // It also starts by itself, in 15 minutes at most.
         log.write(Level::Warning, &failure.text);
     }
     Ok(())

@@ -51,7 +51,7 @@ mod windows_main {
             Command::Run
                 | Command::Create { .. }
                 | Command::List { .. }
-                | Command::SetupInstall { .. }
+                | Command::SetupInstall
                 | Command::SetupStop
                 | Command::SetupUninstall
         );
@@ -74,7 +74,7 @@ mod windows_main {
             Command::List { json } => report::list(json),
             Command::Detect => report::detect(),
             Command::Diagnose { json } => diagnose::run(json),
-            Command::SetupInstall { start } => setup::install(start).map(|()| true),
+            Command::SetupInstall => setup::install().map(|()| true),
             Command::SetupStop => setup::stop().map(|()| true),
             Command::SetupUninstall => setup::uninstall().map(|()| true),
         };

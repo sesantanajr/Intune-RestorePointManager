@@ -20,9 +20,7 @@ pub enum Command {
         json: bool,
     },
     /// Used by the installer.
-    SetupInstall {
-        start: bool,
-    },
+    SetupInstall,
     SetupStop,
     SetupUninstall,
 }
@@ -75,11 +73,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, String>
         "setup" => {
             let action = if rest.is_empty() { String::new() } else { rest.remove(0) };
             match action.as_str() {
-                "install" => {
-                    let before = rest.len();
-                    rest.retain(|arg| arg != "--no-start");
-                    Command::SetupInstall { start: rest.len() == before }
-                }
+                "install" => Command::SetupInstall,
                 "stop" => Command::SetupStop,
                 "uninstall" => Command::SetupUninstall,
                 _ => return Err("setup needs install, stop or uninstall.".to_owned()),
@@ -137,8 +131,7 @@ mod tests {
             (&["list", "--json"], Command::List { json: true }),
             (&["diagnose"], Command::Diagnose { json: false }),
             (&["detect"], Command::Detect),
-            (&["setup", "install"], Command::SetupInstall { start: true }),
-            (&["setup", "install", "--no-start"], Command::SetupInstall { start: false }),
+            (&["setup", "install"], Command::SetupInstall),
             (&["setup", "stop"], Command::SetupStop),
             (&["setup", "uninstall"], Command::SetupUninstall),
         ] {
@@ -156,7 +149,7 @@ mod tests {
             &["create", "--name="],
             &["create", "Before driver"],
             &["setup"],
-            &["setup", "uninstall", "--no-start"],
+            &["setup", "uninstall", "--force"],
             &["status", "--verbose"],
         ] {
             assert!(run(line).is_err(), "{line:?}");

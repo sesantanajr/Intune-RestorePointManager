@@ -58,22 +58,25 @@ fn remove_folder(parent: &Path, name: &str) -> Result<bool, Failure> {
     if attributes & FILE_ATTRIBUTE_DIRECTORY.0 == 0 {
         return Ok(false);
     }
-    let removed = if attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
-        // Version 1 never created links. Whatever it points to is not ours.
+    // Version 1 never created links. Whatever they point to is not ours, and remove_dir only deletes the link.
+    let is_link = |attributes: u32| attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
+    let folder = parent.join(name);
+    let removed = if is_link(attributes) {
+        false
+    } else if fs::symlink_metadata(&folder).is_ok_and(|found| is_link(found.file_attributes())) {
+        fs::remove_dir(&folder).map_err(|error| io_failure("Deleting a link in the folder of version 1", &error))?;
         false
     } else {
         // remove_dir_all opens every level without following links, including the first one.
-        match fs::remove_dir_all(parent.join(name)) {
+        match fs::remove_dir_all(&folder) {
             Ok(()) => true,
             Err(error) if error.kind() == ErrorKind::NotFound => false,
             Err(error) => return Err(io_failure("Deleting the files of version 1", &error)),
         }
     };
     drop(held);
-    // Fails when other Jornada 365 products use the folder. On a link, it only deletes the link.
-    if removed || attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
-        let _ = fs::remove_dir(parent);
-    }
+    // Fails when other Jornada 365 products use the folder.
+    let _ = fs::remove_dir(parent);
     Ok(removed)
 }
 
@@ -129,11 +132,10 @@ mod tests {
         // The folder itself is a link.
         fs::create_dir_all(&parent).unwrap();
         link(&parent.join("RestorePointManager"), &target);
-        let _ = remove_folder(&parent, "RestorePointManager");
-        assert!(precious.exists());
+        assert!(!remove_folder(&parent, "RestorePointManager").unwrap());
+        assert!(precious.exists() && !parent.exists());
 
         // There is a link inside the folder.
-        let _ = fs::remove_dir(parent.join("RestorePointManager"));
         fs::create_dir_all(parent.join("RestorePointManager")).unwrap();
         link(&parent.join(r"RestorePointManager\Logs"), &target);
         assert!(remove_folder(&parent, "RestorePointManager").unwrap());
