@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows Installer package of Restore Point Manager. tools/build-packages.ps1 builds it for x64 and ARM64.
+
+  The package copies the files and registers the event source. Everything else (scheduled task, removal of version 1,
+  clean-up) is done by the program itself: "RestorePointManager.exe setup install | stop | uninstall".
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The upgrade code identifies the product in every version and architecture. It never changes. -->
+  <Package Name="Restore Point Manager" Manufacturer="Jornada 365" Version="$(Version)" Language="1033" Codepage="1252"
+           UpgradeCode="a5425f96-739d-4241-af30-858c021389c3" Scope="perMachine" InstallerVersion="500">
+    <SummaryInformation Description="Restore Point Manager $(Version) - scheduled Windows restore points" Codepage="1252" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!--
+      The old version is removed inside the same transaction: if the new one fails, Windows puts the old one back.
+      The same version counts as old too, so another build or the other architecture replaces what is installed.
+    -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Restore Point Manager is already installed. / Uma versão mais nova do Restore Point Manager já está instalada." />
+
+    <!-- "Installed apps" in Windows Settings -->
+    <Icon Id="App.ico" SourceFile="$(Root)\assets\branding\app-icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="App.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/sesantanajr/Intune-RestorePointManager/wiki" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/sesantanajr/Intune-RestorePointManager" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- One small program: no restore point for its own installation and no long cost calculation. -->
+    <Property Id="MSIFASTINSTALL" Value="7" />
+    <!-- The only program that uses these files is the engine, and StopEngine ends it. Never restart the device. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+
+    <!-- "msiexec /i" on a device that already has this version repairs it. This is how Intune fixes a broken install. -->
+    <SetProperty Id="REINSTALL" Value="ALL" Before="CostInitialize" Sequence="both"
+                 Condition="Installed AND NOT REMOVE AND NOT REINSTALL AND NOT PATCH" />
+
+    <!-- System Restore exists on Windows 10 and 11 only. ALLOWSERVER=1 is for automated tests of the installer. -->
+    <Property Id="WINDOWSBUILD">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+    <Property Id="ALLOWSERVER" Secure="yes" />
+    <Launch Condition="Installed OR WINDOWSBUILD &gt;= 17763"
+            Message="Restore Point Manager needs Windows 10 version 1809 or later, or Windows 11. / O Restore Point Manager precisa do Windows 10 versão 1809 ou posterior, ou do Windows 11." />
+    <Launch Condition="Installed OR MsiNTProductType = 1 OR ALLOWSERVER = 1"
+            Message="Restore Point Manager does not run on Windows Server, which has no System Restore. / O Restore Point Manager não funciona no Windows Server, que não tem Restauração do Sistema." />
+
+    <!-- Always Program Files, where only administrators can write: the program runs as SYSTEM. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="CompanyFolder" Name="Jornada365">
+        <Directory Id="ProgramFolder" Name="RestorePointManager" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Restore Point Manager" AllowAbsent="no" AllowAdvertise="no">
+      <Component Directory="ProgramFolder">
+        <File Id="Engine" Name="RestorePointManager.exe" Source="$(Exe)" KeyPath="yes" />
+        <!-- The message file is part of Windows; see src/win/eventlog.rs. -->
+        <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\RestorePointManager">
+          <RegistryValue Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\EventLogMessages.dll" />
+          <RegistryValue Name="TypesSupported" Type="integer" Value="7" />
+        </RegistryKey>
+      </Component>
+      <Component Directory="ProgramFolder">
+        <File Name="LICENSE.txt" Source="$(Root)\LICENSE" />
+      </Component>
+      <Component Directory="ProgramFolder">
+        <File Name="THIRD-PARTY-NOTICES.txt" Source="$(Root)\installer\THIRD-PARTY-NOTICES.txt" />
+      </Component>
+    </Feature>
+
+    <!--
+      WixQuietExec runs the program without a window and copies its output to the installation log. The name of the
+      property is the name of the action that reads it.
+    -->
+    <SetProperty Id="StopEngine" Value="&quot;[#Engine]&quot; setup stop" Before="StopEngine" Sequence="execute" />
+    <SetProperty Id="UndoRegisterEngine" Value="&quot;[#Engine]&quot; setup uninstall" Before="UndoRegisterEngine" Sequence="execute" />
+    <SetProperty Id="RegisterEngine" Value="&quot;[#Engine]&quot; setup install" Before="RegisterEngine" Sequence="execute" />
+    <SetProperty Id="UnregisterEngine" Value="&quot;[#Engine]&quot; setup uninstall" Before="UnregisterEngine" Sequence="execute" />
+    <CustomAction Id="StopEngine" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="UndoRegisterEngine" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RegisterEngine" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="UnregisterEngine" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <!-- Repair, or the old version leaving during an upgrade: the scheduled task and the saved state stay. -->
+      <Custom Action="StopEngine" Before="StopServices" Condition="Installed AND (NOT REMOVE=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE)" />
+      <!-- Uninstall. -->
+      <Custom Action="UnregisterEngine" After="StopEngine" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="UndoRegisterEngine" Before="RegisterEngine" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+      <Custom Action="RegisterEngine" Before="InstallFinalize" Condition="NOT REMOVE=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
