@@ -128,7 +128,7 @@ impl Wmi {
     }
 }
 
-/// WMI acts on behalf of the caller, so its proxies need impersonation; the rest of the process only identifies itself.
+/// WMI acts on behalf of the caller. Its documentation asks for this on every proxy; see also `com::start`.
 fn impersonate(proxy: &impl Interface) -> Result<()> {
     let proxy: IUnknown = proxy.cast()?;
     // SAFETY: the proxy is a live interface.

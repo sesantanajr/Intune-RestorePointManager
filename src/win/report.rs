@@ -103,7 +103,7 @@ pub fn status(json: bool) -> Result<bool, Failure> {
         ("Last result", result),
         ("", or_dash(state::LAST_MESSAGE)),
         ("Last check", status.local(state::LAST_RUN)),
-        ("Created here", format!("{owned} restore points still on this device")),
+        ("Created here", format!("{owned} restore point{} still on this device", if owned == 1 { "" } else { "s" })),
         ("Windows", device::windows_name(&device::read())),
     ];
     if failures > 0 {

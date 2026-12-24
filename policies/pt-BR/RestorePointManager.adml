@@ -148,7 +148,7 @@ MaxRestorePoints (REG_DWORD): 0-64</string>
 
 Funciona junto com "Quantidade máxima de pontos mantidos": um ponto que passar de qualquer um dos dois limites é apagado.
 
-O Windows 11 versão 24H2 e posteriores já apagam sozinhos os pontos com mais de 60 dias.
+O Windows 11 versão 24H2 e posteriores podem se recusar a voltar para um ponto com mais de 60 dias.
 
 0: sem limite.
 

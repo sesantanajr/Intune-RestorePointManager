@@ -48,7 +48,7 @@ function Test {
     param([string]$Name, [scriptblock]$Body)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     try {
-        . $Body
+        & $Body
         Write-Result ('PASS  {0} ({1:n1} s)' -f $Name, $watch.Elapsed.TotalSeconds)
     }
     catch {
@@ -87,7 +87,7 @@ function Set-Policy {
 function Wait-Until {
     param([scriptblock]$Condition, [int]$Seconds, [string]$What)
     $limit = (Get-Date).AddSeconds($Seconds)
-    while (-not (. $Condition)) {
+    while (-not (& $Condition)) {
         if ((Get-Date) -gt $limit) { throw "Waited $Seconds seconds for: $What" }
         Start-Sleep -Milliseconds 500
     }
@@ -101,7 +101,8 @@ function Invoke-Engine {
     Start-ScheduledTask @task
     Wait-Until { (Get-Value $stateKey 'LastRun') -and [datetime](Get-Value $stateKey 'LastRun') -ge $before.AddSeconds(-1) } 60 'the engine to start'
     Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } $Seconds 'the engine to finish'
-    Assert-Equal (Get-ScheduledTask @task | Get-ScheduledTaskInfo).LastTaskResult 0 'Exit code of the task'
+    $code = (Get-ScheduledTask @task | Get-ScheduledTaskInfo).LastTaskResult
+    Assert ($code -eq 0) "The engine ended with $code. $(Get-Value $stateKey 'LastMessage')"
 }
 
 function Invoke-Msi {
@@ -119,7 +120,9 @@ function Get-InstalledProduct {
         Where-Object { $_.GetValue('DisplayName') -eq 'Restore Point Manager' }
 }
 
-function Get-RestorePoint { @(Get-CimInstance -Namespace root/default -ClassName SystemRestore | Sort-Object SequenceNumber) }
+function Get-RestorePoint { Get-CimInstance -Namespace root/default -ClassName SystemRestore | Sort-Object SequenceNumber }
+
+function Get-RestorePointText { (Get-RestorePoint | ForEach-Object { "$($_.SequenceNumber) $($_.Description)" }) -join '; ' }
 
 function Get-EngineEvent {
     param([int]$Id)
@@ -215,10 +218,10 @@ Test 'the scheduled task runs the program as SYSTEM' {
 Test 'only administrators can change the program and its log' {
     $write = [Security.AccessControl.FileSystemRights]'WriteData, AppendData, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
     foreach ($path in $folder, $exe, (Split-Path $folder), $logs) {
-        foreach ($rule in (Get-Acl $path).Access) {
-            $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+        foreach ($rule in (Get-Acl $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
             # Users, Everyone, Authenticated Users, INTERACTIVE
-            $risky = $sid -in 'S-1-5-32-545', 'S-1-1-0', 'S-1-5-11', 'S-1-5-4' -and $rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $write)
+            $everybody = $rule.IdentityReference.Value -in 'S-1-5-32-545', 'S-1-1-0', 'S-1-5-11', 'S-1-5-4'
+            $risky = $everybody -and $rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $write)
             Assert (-not $risky) "$($rule.IdentityReference) can change ${path}: $($rule.FileSystemRights)"
         }
     }
@@ -250,7 +253,7 @@ else {
             Assert ($null -eq (Get-Value $stateKey 'OwnedSequences')) 'The old list is still there.'
         }
         Test 'the schedule continues from version 1' {
-            Assert-Equal (Get-RestorePoint).Count 1 'Restore points'
+            Assert-Equal @(Get-RestorePoint).Count 1 "Restore points ($(Get-RestorePointText))"
         }
     }
 
@@ -258,13 +261,13 @@ else {
         Set-Policy @{ OnDemandId = 'CHG-1042'; NameTemplate = 'Teste {DATE} {TIME} {BUILD} ação' }
         Invoke-Engine
         Assert-Equal (Get-Value $stateKey 'LastResult') 'Created' "Result ($(Get-Value $stateKey 'LastMessage'))"
-        $point = (Get-RestorePoint)[-1]
+        $point = @(Get-RestorePoint)[-1]
         Assert ($point.Description -match '^Teste \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \d{5}\.\d+ ação \[CHG-1042\]$') "Name: $($point.Description)"
         Assert-Equal $point.RestorePointType 12 'Type'
         Assert-Equal (Get-Value $stateKey 'LastCreatedName') $point.Description 'LastCreatedName'
-        $count = (Get-RestorePoint).Count
+        $count = @(Get-RestorePoint).Count
         Invoke-Engine
-        Assert-Equal (Get-RestorePoint).Count $count 'Restore points after a second run'
+        Assert-Equal @(Get-RestorePoint).Count $count "Restore points after a second run ($(Get-RestorePointText))"
     }
     Test 'the event has the whole text' {
         $created = Get-EngineEvent 1000
@@ -317,11 +320,11 @@ else {
             & $exe create --name $name | Out-Host
             Assert-Equal $LASTEXITCODE 0 'Exit code'
         }
-        $points = Get-RestorePoint
+        $points = @(Get-RestorePoint)
         Assert ($points.Description -contains 'Someone else') 'A restore point of another program was deleted.'
         $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
         Assert-Equal $owned.Count 2 'Our restore points'
-        Assert-Equal $points.Count 3 "Restore points ($($points.Description -join '; '))"
+        Assert-Equal $points.Count 3 "Restore points ($(Get-RestorePointText))"
         Assert (Get-EngineEvent 1002) 'No event 1002.'
         Set-Policy @{ MaxRestorePoints = $null }
     }
@@ -428,16 +431,16 @@ if ($NextPackages) {
 
 $uninstallation = {
     if (Test-Path "$logs\RestorePointManager.log") { $script:savedLog += Get-Content "$logs\RestorePointManager.log" -Raw }
-    $points = if ($isClient) { (Get-RestorePoint).Count } else { 0 }
+    $points = if ($isClient) { @(Get-RestorePoint).Count } else { 0 }
     $script = Join-Path (Split-Path $PSScriptRoot) 'scripts\Uninstall-RestorePointManager.ps1'
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script | Out-Host
     Assert-Equal $LASTEXITCODE 0 'Exit code'
     foreach ($path in (Split-Path $folder), $logs, 'HKLM:\SOFTWARE\Jornada365', $sourceKey, "$env:SystemRoot\System32\Tasks\Jornada365") {
-        Assert (-not (Test-Path $path)) "$path is still there: $(Get-ChildItem $path -Recurse -ErrorAction Ignore)"
+        if (Test-Path $path) { throw "$path is still there: $(Get-ChildItem $path -Recurse)" }
     }
     Assert-Equal @(Get-InstalledProduct).Count 0 'Entries in the installed apps'
     Assert (Test-Path $policyKey) 'The policies belong to Intune and must stay.'
-    if ($isClient) { Assert-Equal (Get-RestorePoint).Count $points 'Restore points' }
+    if ($isClient) { Assert-Equal @(Get-RestorePoint).Count $points 'Restore points' }
 }
 Test 'uninstallation leaves nothing behind' $uninstallation
 

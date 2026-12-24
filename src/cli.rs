@@ -44,7 +44,7 @@ Options
   -h, --help      Show this help
   -V, --version   Show the version
 
-create and run need an elevated prompt. Documentation:
+create, list and run need an elevated prompt. Documentation:
 https://github.com/sesantanajr/Intune-RestorePointManager
 ";
 

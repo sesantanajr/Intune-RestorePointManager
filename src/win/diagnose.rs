@@ -15,7 +15,7 @@ use crate::state::{self, Store};
 const LEAST_FREE_SPACE: u64 = 300 << 20;
 /// Room for about one restore point.
 const SMALL_STORAGE: u64 = 2 << 30;
-/// Windows 11 24H2 and later delete restore points after 60 days.
+/// Windows 11 24H2 and later only go back to a restore point that passes security checks. Age is one of them.
 const BUILD_WITH_60_DAYS: u32 = 26100;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -144,7 +144,11 @@ fn policies(checks: &mut Checks, policy: &Policy) {
 }
 
 fn engine(checks: &mut Checks) {
-    const REPAIR: &str = "Repair or reinstall the application (msiexec /fa RestorePointManager-x64.msi).";
+    const REPAIR: &str = if cfg!(target_arch = "aarch64") {
+        "Install the application again, which repairs it (msiexec /i RestorePointManager-arm64.msi)."
+    } else {
+        "Install the application again, which repairs it (msiexec /i RestorePointManager-x64.msi)."
+    };
     match task::status() {
         Err(failure) => checks.warn("Scheduled task", failure.text, "Run this in an elevated prompt."),
         Ok(None) => checks.fail("Scheduled task", "Missing.", REPAIR),
@@ -244,7 +248,11 @@ fn protection(checks: &mut Checks, policy: &Policy, elevated: bool) {
     }
     let build: u32 = device::read().build.split('.').next().and_then(|build| build.parse().ok()).unwrap_or(0);
     if build >= BUILD_WITH_60_DAYS && policy.max_age_days > 60 {
-        checks.warn("Retention", "Windows 11 24H2 and later delete restore points after 60 days.", "");
+        checks.warn(
+            "Retention",
+            "Windows 11 24H2 and later may refuse to go back to restore points older than 60 days.",
+            "",
+        );
     }
 }
 

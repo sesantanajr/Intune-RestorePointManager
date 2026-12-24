@@ -148,7 +148,7 @@ MaxRestorePoints (REG_DWORD): 0-64</string>
 
 It works together with "Maximum number of restore points kept": a restore point that exceeds either limit is deleted.
 
-Windows 11 version 24H2 and later delete restore points after 60 days on their own.
+Windows 11 version 24H2 and later may refuse to go back to a restore point that is older than 60 days.
 
 0: no limit.
 

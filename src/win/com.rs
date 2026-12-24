@@ -8,7 +8,7 @@ use windows::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToS
 use windows::Win32::Security::{ACL, MakeAbsoluteSD, PSECURITY_DESCRIPTOR, PSID};
 use windows::Win32::System::Com::{
     COINIT_MULTITHREADED, CoInitializeEx, CoInitializeSecurity, EOAC_DISABLE_AAA, EOAC_NO_CUSTOM_MARSHAL,
-    EOLE_AUTHENTICATION_CAPABILITIES, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IDENTIFY,
+    EOLE_AUTHENTICATION_CAPABILITIES, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE,
 };
 use windows::core::{Result, w};
 
@@ -64,7 +64,9 @@ fn allow_callbacks() -> Result<()> {
             None,
             None,
             RPC_C_AUTHN_LEVEL_PKT_PRIVACY,
-            RPC_C_IMP_LEVEL_IDENTIFY,
+            // The WMI providers of System Restore and of shadow storage act on behalf of the caller. With a lower level
+            // for the process they answer "access denied", even when each WMI proxy allows impersonation.
+            RPC_C_IMP_LEVEL_IMPERSONATE,
             None,
             EOLE_AUTHENTICATION_CAPABILITIES(EOAC_DISABLE_AAA.0 | EOAC_NO_CUSTOM_MARSHAL.0),
             None,
