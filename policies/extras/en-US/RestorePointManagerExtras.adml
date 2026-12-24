@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restore Point Manager 2.0 (en-US) - https://github.com/sesantanajr/Intune-RestorePointManager -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="2.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Restore Point Manager</displayName>
+  <description>Scheduled Windows restore points, configured by Intune or Group Policy.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_RestorePointManager_2_0">Restore Point Manager 2.0 or later, on Windows 10 version 1809 or later and Windows 11</string>
+      <string id="Cat_Jornada365">Jornada 365</string>
+      <string id="Cat_RestorePointManager">Restore Point Manager (2.0)</string>
+
+      <string id="RandomDelay">Spread the restore points over a period</string>
+      <string id="RandomDelay_Help">Delays the scheduled time by a different number of minutes on each device, so that all devices do not create restore points at the same moment. Useful when many virtual machines share the same storage.
+
+Each device takes a number between 0 and the maximum below and always keeps it. With 12:00 and a maximum of 120 minutes, a device that took 37 creates its restore points at 12:37 every day.
+
+It applies to the daily, weekly and monthly frequencies. It does not apply to "Every N hours", to startups, to the first restore point of a device or to restore points on demand.
+
+Not configured: no delay.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+RandomDelayMinutes (REG_DWORD): 0-720</string>
+
+      <string id="OnDemandRestorePoint">Create a restore point now (on demand)</string>
+      <string id="OnDemandRestorePoint_Help">Creates one more restore point on every device that receives this policy, outside the schedule. Use it before a large change, such as a feature update or a driver rollout.
+
+Type any identifier, for example CHG-1042. The device creates the restore point at its next check, up to 15 minutes after the policy arrives, and adds the identifier to the name: "Intune - 2026-12-24 15:10 [CHG-1042]". It then remembers the identifier, so that it does not create another one. For a new restore point, type a new identifier.
+
+These restore points ignore the battery and recent restore point conditions, but wait for the minimum free space. "Turn on scheduled restore points" must be Enabled.
+
+Not configured: no restore point on demand.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+OnDemandId (REG_SZ): up to 64 characters</string>
+
+      <string id="MinimumFreeSpace">Minimum free space on the Windows drive</string>
+      <string id="MinimumFreeSpace_Help">Restore points are created only while the Windows drive has at least this much free space. With less, a restore point that is due waits for space, and the device reports WaitingForDiskSpace. Use it to protect devices with small drives.
+
+0: no minimum. Windows itself needs about 300 MB.
+
+Not configured: no minimum.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MinFreeSpaceGB (REG_DWORD): 0-500</string>
+
+      <string id="RetentionAge">Maximum age of the restore points kept</string>
+      <string id="RetentionAge_Help">Deletes the restore points created by Restore Point Manager that are older than this number of days. The newest one is always kept, so that a device that was off for a long time does not lose its only restore point. Restore points created by Windows or by other programs are never deleted.
+
+It works together with "Maximum number of restore points kept": a restore point that exceeds either limit is deleted.
+
+Windows 11 version 24H2 and later delete restore points after 60 days on their own.
+
+0: no limit.
+
+Not configured: no limit.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxAgeDays (REG_DWORD): 0-365</string>
+
+      <string id="DetailedLog">Write a detailed log</string>
+      <string id="DetailedLog_Help">Also logs what each check decided and why, for example why no restore point was due. Turn it on only while you investigate a problem.
+
+Log file: %SystemRoot%\Logs\RestorePointManager\RestorePointManager.log. It never uses more than 2 MB.
+
+Disabled or Not configured: the log only has restore points created, skipped, deleted or failed, and changes of the policy.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+VerboseLog (REG_DWORD): 0-1</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="RandomDelay">
+        <decimalTextBox refId="RandomDelayMinutes" defaultValue="60" spinStep="15">Maximum delay (minutes; 0 = no delay):</decimalTextBox>
+      </presentation>
+      <presentation id="OnDemandRestorePoint">
+        <textBox refId="OnDemandId">
+          <label>Identifier (a new one creates a new restore point):</label>
+        </textBox>
+      </presentation>
+      <presentation id="MinimumFreeSpace">
+        <decimalTextBox refId="MinFreeSpaceGB" defaultValue="10" spinStep="1">Minimum free space (GB; 0 = no minimum):</decimalTextBox>
+      </presentation>
+      <presentation id="RetentionAge">
+        <decimalTextBox refId="MaxAgeDays" defaultValue="30" spinStep="1">Maximum age (days; 0 = no limit):</decimalTextBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

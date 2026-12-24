@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restore Point Manager 2.0 (pt-BR) - https://github.com/sesantanajr/Intune-RestorePointManager -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="2.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Restore Point Manager</displayName>
+  <description>Pontos de restauração do Windows agendados, configurados pelo Intune ou por Política de Grupo.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_RestorePointManager_2_0">Restore Point Manager 2.0 ou posterior, no Windows 10 versão 1809 ou posterior e no Windows 11</string>
+      <string id="Cat_Jornada365">Jornada 365</string>
+      <string id="Cat_RestorePointManager">Pontos de Restauração (2.0)</string>
+
+      <string id="RandomDelay">Distribuir os pontos de restauração em um período</string>
+      <string id="RandomDelay_Help">Atrasa o horário agendado em uma quantidade de minutos diferente em cada dispositivo, para que nem todos criem pontos no mesmo instante. Útil quando muitas máquinas virtuais usam o mesmo armazenamento.
+
+Cada dispositivo sorteia um número entre 0 e o máximo abaixo e fica sempre com ele. Com 12:00 e máximo de 120 minutos, um dispositivo que sorteou 37 cria os pontos às 12:37 todos os dias.
+
+Vale para as frequências diária, semanal e mensal. Não vale para "A cada N horas", para inicializações, para o primeiro ponto do dispositivo nem para pontos sob demanda.
+
+Não configurado: sem atraso.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+RandomDelayMinutes (REG_DWORD): 0-720</string>
+
+      <string id="OnDemandRestorePoint">Criar um ponto de restauração agora (sob demanda)</string>
+      <string id="OnDemandRestorePoint_Help">Cria mais um ponto de restauração em cada dispositivo que receber esta política, fora do agendamento. Use antes de uma mudança grande, como uma atualização de recursos ou a distribuição de um driver.
+
+Digite qualquer identificador, por exemplo CHG-1042. O dispositivo cria o ponto na próxima verificação, até 15 minutos depois de receber a política, e acrescenta o identificador ao nome: "Intune - 24/12/2026 15:10 [CHG-1042]". Depois ele guarda o identificador, para não criar outro. Para um novo ponto, digite um novo identificador.
+
+Esses pontos ignoram as condições de bateria e de ponto recente, mas esperam o espaço livre mínimo. "Ativar pontos de restauração agendados" precisa estar Habilitado.
+
+Não configurado: nenhum ponto sob demanda.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+OnDemandId (REG_SZ): até 64 caracteres</string>
+
+      <string id="MinimumFreeSpace">Espaço livre mínimo na unidade do Windows</string>
+      <string id="MinimumFreeSpace_Help">Os pontos de restauração só são criados enquanto a unidade do Windows tiver pelo menos este espaço livre. Com menos, o ponto agendado espera por espaço, e o dispositivo informa WaitingForDiskSpace. Use para proteger dispositivos com discos pequenos.
+
+0: sem mínimo. O próprio Windows precisa de cerca de 300 MB.
+
+Não configurado: sem mínimo.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MinFreeSpaceGB (REG_DWORD): 0-500</string>
+
+      <string id="RetentionAge">Idade máxima dos pontos mantidos</string>
+      <string id="RetentionAge_Help">Apaga os pontos criados pelo Restore Point Manager que tiverem mais dias do que o número abaixo. O mais novo é sempre mantido, para que um dispositivo que ficou muito tempo desligado não perca o único ponto que tem. Pontos criados pelo Windows ou por outros programas nunca são apagados.
+
+Funciona junto com "Quantidade máxima de pontos mantidos": um ponto que passar de qualquer um dos dois limites é apagado.
+
+O Windows 11 versão 24H2 e posteriores já apagam sozinhos os pontos com mais de 60 dias.
+
+0: sem limite.
+
+Não configurado: sem limite.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxAgeDays (REG_DWORD): 0-365</string>
+
+      <string id="DetailedLog">Gravar um log detalhado</string>
+      <string id="DetailedLog_Help">Grava também o que cada verificação decidiu e por quê, por exemplo por que nenhum ponto era necessário. Ligue só enquanto investiga um problema.
+
+Arquivo de log: %SystemRoot%\Logs\RestorePointManager\RestorePointManager.log. Ele nunca usa mais de 2 MB.
+
+Desabilitado ou Não configurado: o log só tem os pontos criados, pulados, apagados ou com falha e as mudanças da política.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+VerboseLog (REG_DWORD): 0-1</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="RandomDelay">
+        <decimalTextBox refId="RandomDelayMinutes" defaultValue="60" spinStep="15">Atraso máximo (minutos; 0 = sem atraso):</decimalTextBox>
+      </presentation>
+      <presentation id="OnDemandRestorePoint">
+        <textBox refId="OnDemandId">
+          <label>Identificador (um novo identificador cria um novo ponto):</label>
+        </textBox>
+      </presentation>
+      <presentation id="MinimumFreeSpace">
+        <decimalTextBox refId="MinFreeSpaceGB" defaultValue="10" spinStep="1">Espaço livre mínimo (GB; 0 = sem mínimo):</decimalTextBox>
+      </presentation>
+      <presentation id="RetentionAge">
+        <decimalTextBox refId="MaxAgeDays" defaultValue="30" spinStep="1">Idade máxima (dias; 0 = sem limite):</decimalTextBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

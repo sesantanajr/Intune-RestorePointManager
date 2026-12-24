@@ -1,0 +1,14 @@
+# Options of the published executables (Microsoft toolchain).
+[target.'cfg(target_env = "msvc")']
+rustflags = [
+    # Runs on a clean Windows, without the Visual C++ runtime.
+    "-Ctarget-feature=+crt-static",
+    "-Ccontrol-flow-guard=yes",
+    # Load system libraries only from System32, even when the program runs from a download folder.
+    "-Clink-arg=/DEPENDENTLOADFLAG:0x800",
+    # The same source gives the same file.
+    "-Clink-arg=/Brepro",
+]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Clink-arg=/CETCOMPAT"]

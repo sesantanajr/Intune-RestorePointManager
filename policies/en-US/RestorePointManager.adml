@@ -1,68 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RestorePointManager.adml (en-US) - https://github.com/sesantanajr/Intune-RestorePointManager -->
-<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
-  <displayName>Intune Restore Point Manager</displayName>
-  <description>Scheduled Windows System Restore points configured by Intune or Group Policy.</description>
+<!-- Restore Point Manager 2.0 (en-US) - https://github.com/sesantanajr/Intune-RestorePointManager -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="2.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Restore Point Manager</displayName>
+  <description>Scheduled Windows restore points, configured by Intune or Group Policy.</description>
   <resources>
     <stringTable>
-      <string id="SUPPORTED_RestorePointManager_1_0">Windows 10 version 1809 or later and Windows 11 (client editions; System Restore is not available on Windows Server)</string>
+      <string id="SUPPORTED_RestorePointManager_1_0">Restore Point Manager 1.0 or later, on Windows 10 version 1809 or later and Windows 11</string>
+      <string id="SUPPORTED_RestorePointManager_2_0">Restore Point Manager 2.0 or later, on Windows 10 version 1809 or later and Windows 11</string>
       <string id="Cat_Jornada365">Jornada 365</string>
       <string id="Cat_RestorePointManager">Restore Point Manager</string>
 
       <string id="EnableRestorePoints">Turn on scheduled restore points</string>
-      <string id="EnableRestorePoints_Help">Master switch of Restore Point Manager.
+      <string id="EnableRestorePoints_Help">Main switch of Restore Point Manager.
 
-Enabled: the device creates System Restore points according to the other policies of this category. If no other policy is configured, it creates one restore point a day at 12:00 named "Intune - yyyy-MM-dd HH:mm".
+Enabled: the device creates restore points as defined by the other policies of this category. If none of them is configured, it creates one every day at 12:00, named "Intune - 2026-12-24 12:00".
 
-Disabled or Not configured: no restore point is created by this solution. Restore points created by Windows itself (updates, driver and app installs) are not affected.
+Disabled or Not configured: Restore Point Manager creates nothing and changes nothing. Restore points created by Windows (updates, drivers, app installs) are not affected.
 
-Requirement: the Restore Point Manager engine (Install-RestorePointManager.ps1, deployed as an Intune platform script or remediation) must be installed on the device. The engine is a built-in Windows scheduled task that runs Windows PowerShell as SYSTEM; no third-party software is used.
+Requirement: the Restore Point Manager app must be installed on the device. The policies alone do nothing. System Restore exists on Windows 10 and Windows 11, not on Windows Server.
 
-Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager\Enabled (REG_DWORD, 1 = on, 0 = off).</string>
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+Enabled (REG_DWORD): 1 = on, 0 = off</string>
 
       <string id="RestorePointName">Restore point name</string>
-      <string id="RestorePointName_Help">Defines the description (name) of each restore point, as shown in System Restore (rstrui.exe).
+      <string id="RestorePointName_Help">Defines the name of the restore points, as shown by System Restore (rstrui.exe).
 
-Name template: free text with placeholders, replaced when the restore point is created:
-  {DATE} or {DATA}  - date in the "Date format" below
-  {TIME} or {HORA}  - time in the "Time format" below
-  {COMPUTER} or {COMPUTADOR} - device name
-Example: "Intune - {DATE} {TIME}" becomes "Intune - 2026-12-12 14:30".
-If the template has no {DATE}/{TIME}, date and time are appended at the end so that every restore point name is unique.
+Name template: text with placeholders, replaced when the restore point is created.
+  {DATE} - date, in the "Date format" below
+  {TIME} - time, in the "Time format" below
+  {COMPUTER} - device name
+  {BUILD} - Windows build, such as 26100.4061 (version 2.0 or later)
+{DATA}, {HORA} and {COMPUTADOR} work too. Example: "Intune - {DATE} {TIME}" becomes "Intune - 2026-12-24 12:00". If the template has neither date nor time, both are added at the end, so that every name is unique.
 
-Date format and Time format: .NET custom format strings, applied with the invariant culture (so "/" and ":" are kept literally). Examples: yyyy-MM-dd, dd/MM/yyyy, dd-MM-yy, HH:mm, HH'h'mm, HH:mm:ss.
+Date format and Time format: .NET custom formats. "/" and ":" stay as typed in every Windows language. Examples: yyyy-MM-dd, dd/MM/yyyy, HH:mm, HH'h'mm. An invalid format is replaced with the default and reported in the log.
 
-Type: the Windows restore point type. "System settings change" is the recommended value.
+Type: the type that Windows records for the restore point. Keep "System settings change" unless one of your tools expects the other.
 
-The final name is limited to 200 characters. Characters that are not printable are removed.
+A name longer than 200 characters is cut.
 
-Not configured: template "Intune - {DATE} {TIME}", date yyyy-MM-dd, time HH:mm, type "System settings change".
+Not configured: "Intune - {DATE} {TIME}", yyyy-MM-dd, HH:mm, System settings change.
 
-Registry values (REG_SZ): NameTemplate, DateFormat, TimeFormat. (REG_DWORD): RestorePointType (12 = system settings change, 0 = application install).</string>
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+NameTemplate, DateFormat, TimeFormat (REG_SZ)
+RestorePointType (REG_DWORD): 12 = system settings change, 0 = application install</string>
       <string id="RestorePointType_ModifySettings">System settings change (recommended)</string>
       <string id="RestorePointType_ApplicationInstall">Application install</string>
 
       <string id="RestorePointSchedule">Restore point frequency</string>
-      <string id="RestorePointSchedule_Help">Defines how often a restore point is created.
+      <string id="RestorePointSchedule_Help">Defines when restore points are created.
 
 Frequency:
-  Every N hours - a restore point when at least "Interval (hours)" have passed since the last one.
-  Daily - every day at "Time of day".
-  Weekly - every week on "Day of the week" at "Time of day".
-  Monthly - every month on "Day of the month" at "Time of day". If the month is shorter (for example day 31 in April), the last day of the month is used.
-  At every startup - one restore point after each Windows startup.
+  Every N hours - when "Interval (hours)" have passed since the last one
+  Daily - every day at "Time of day"
+  Weekly - on "Day of the week" at "Time of day"
+  Monthly - on "Day of the month" at "Time of day"; in shorter months, on the last day
+  At every startup - once after each start of Windows, Fast Startup included
 
-Time of day: 24-hour HH:mm, local time of the device (for example 12:00 or 08:30).
+Time of day: 24-hour HH:mm, in the local time of the device.
 
-Also create at every startup: in addition to the frequency above, create one restore point after each Windows startup.
+Also create at every startup: one more restore point after each start of Windows, besides the frequency above.
 
-Catch-up: the engine checks every 15 minutes. If the device was off or asleep at the scheduled time, the restore point is created at the next check after it comes back (as soon as possible), never twice for the same period.
+If the device is off or asleep at that time, the restore point is created as soon as it is back, and only once. After a start of Windows the engine waits 5 minutes, so that it does not slow down the sign-in.
 
-Windows limit: by default Windows refuses a second restore point within 24 hours. The engine lifts this limit only for the moment of its own restore point and restores the original value right after (SystemRestorePointCreationFrequency).
+By default Windows ignores a second restore point within 24 hours. The engine lifts this limit only while it creates its own restore point and then puts the original value back (SystemRestorePointCreationFrequency).
 
-Not configured: daily at 12:00.
+Not configured: every day at 12:00.
 
-Registry values (REG_DWORD): Frequency (1 = every N hours, 2 = daily, 3 = weekly, 4 = monthly, 5 = at every startup), IntervalHours (1-720), DayOfWeek (0 = Sunday ... 6 = Saturday), DayOfMonth (1-31), CreateAtStartup (0/1). (REG_SZ): TimeOfDay.</string>
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+Frequency (REG_DWORD): 1 = every N hours, 2 = daily, 3 = weekly, 4 = monthly, 5 = at every startup
+IntervalHours (REG_DWORD): 1-720
+TimeOfDay (REG_SZ): HH:mm
+DayOfWeek (REG_DWORD): 0-6, 0 = Sunday
+DayOfMonth (REG_DWORD): 1-31
+CreateAtStartup (REG_DWORD): 0-1</string>
       <string id="Frequency_Interval">Every N hours</string>
       <string id="Frequency_Daily">Daily</string>
       <string id="Frequency_Weekly">Weekly</string>
@@ -76,34 +86,99 @@ Registry values (REG_DWORD): Frequency (1 = every N hours, 2 = daily, 3 = weekly
       <string id="DayOfWeek_Friday">Friday</string>
       <string id="DayOfWeek_Saturday">Saturday</string>
 
+      <string id="RandomDelay">Spread the restore points over a period</string>
+      <string id="RandomDelay_Help">Delays the scheduled time by a different number of minutes on each device, so that all devices do not create restore points at the same moment. Useful when many virtual machines share the same storage.
+
+Each device takes a number between 0 and the maximum below and always keeps it. With 12:00 and a maximum of 120 minutes, a device that took 37 creates its restore points at 12:37 every day.
+
+It applies to the daily, weekly and monthly frequencies. It does not apply to "Every N hours", to startups, to the first restore point of a device or to restore points on demand.
+
+Not configured: no delay.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+RandomDelayMinutes (REG_DWORD): 0-720</string>
+
+      <string id="OnDemandRestorePoint">Create a restore point now (on demand)</string>
+      <string id="OnDemandRestorePoint_Help">Creates one more restore point on every device that receives this policy, outside the schedule. Use it before a large change, such as a feature update or a driver rollout.
+
+Type any identifier, for example CHG-1042. The device creates the restore point at its next check, up to 15 minutes after the policy arrives, and adds the identifier to the name: "Intune - 2026-12-24 15:10 [CHG-1042]". It then remembers the identifier, so that it does not create another one. For a new restore point, type a new identifier.
+
+These restore points ignore the battery and recent restore point conditions, but wait for the minimum free space. "Turn on scheduled restore points" must be Enabled.
+
+Not configured: no restore point on demand.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+OnDemandId (REG_SZ): up to 64 characters</string>
+
       <string id="SystemProtection">Turn on System Protection on the Windows drive</string>
-      <string id="SystemProtection_Help">System Restore only works when System Protection is on for the Windows drive (usually C:). On many new devices it is off.
+      <string id="SystemProtection_Help">Windows only creates restore points when System Protection is on for the Windows drive (usually C:). On many new devices it is off.
 
-Enabled: before creating a restore point the engine turns System Protection on for the Windows drive (Enable-ComputerRestore) and, when "Maximum disk usage" is 1-100, sets the maximum space for restore points to that percentage of the drive (vssadmin resize shadowstorage). 0 keeps the current size. When the space is full Windows deletes the oldest restore points automatically.
+Enabled: before creating a restore point, the engine turns System Protection on if it is off. "Maximum disk usage" also limits the space of the restore points to that percentage of the drive; when the space is full, Windows deletes the oldest ones. 0 keeps the current limit.
 
-Disabled or Not configured: System Protection is not changed. If it is off, restore points cannot be created and the engine reports "SystemProtectionOff".
+Disabled or Not configured: the engine does not change System Protection. If it is off, no restore point can be created, and the failure is reported.
 
-Respected: if System Restore is turned off by the Windows policy "Turn off System Restore" (HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\DisableSR = 1), the engine does nothing and reports "DisabledByWindowsPolicy".
+The Windows policy "Turn off System Restore" always wins: while it is enabled, the engine creates nothing and reports DisabledByWindowsPolicy.
 
-Registry values (REG_DWORD): EnsureSystemProtection (0/1), MaxStoragePercent (0-100).</string>
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+EnsureSystemProtection (REG_DWORD): 0-1
+MaxStoragePercent (REG_DWORD): 0-100</string>
+
+      <string id="MinimumFreeSpace">Minimum free space on the Windows drive</string>
+      <string id="MinimumFreeSpace_Help">Restore points are created only while the Windows drive has at least this much free space. With less, a restore point that is due waits for space, and the device reports WaitingForDiskSpace. Use it to protect devices with small drives.
+
+0: no minimum. Windows itself needs about 300 MB.
+
+Not configured: no minimum.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MinFreeSpaceGB (REG_DWORD): 0-500</string>
 
       <string id="Retention">Maximum number of restore points kept</string>
-      <string id="Retention_Help">Limits how many restore points created by this solution are kept. When the limit is exceeded, the oldest ones created by this solution are deleted. Restore points created by Windows, updates or other software are never deleted.
+      <string id="Retention_Help">Keeps only the newest restore points created by Restore Point Manager and deletes its older ones. Restore points created by Windows or by other programs are never deleted.
 
-0: no limit (Windows removes old restore points when the reserved disk space is full).
+0: no limit. Windows deletes the oldest restore points when the reserved space is full.
 
 Not configured: no limit.
 
-Registry value (REG_DWORD): MaxRestorePoints (0-64).</string>
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxRestorePoints (REG_DWORD): 0-64</string>
+
+      <string id="RetentionAge">Maximum age of the restore points kept</string>
+      <string id="RetentionAge_Help">Deletes the restore points created by Restore Point Manager that are older than this number of days. The newest one is always kept, so that a device that was off for a long time does not lose its only restore point. Restore points created by Windows or by other programs are never deleted.
+
+It works together with "Maximum number of restore points kept": a restore point that exceeds either limit is deleted.
+
+Windows 11 version 24H2 and later delete restore points after 60 days on their own.
+
+0: no limit.
+
+Not configured: no limit.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxAgeDays (REG_DWORD): 0-365</string>
 
       <string id="Conditions">Conditions for creating restore points</string>
-      <string id="Conditions_Help">Do not create on battery power: on laptops running on battery, the restore point waits until the device is plugged in (checked every 15 minutes).
+      <string id="Conditions_Help">Do not create on battery power: a restore point that is due waits until the device is plugged in.
 
-Skip if a restore point was created in the last N minutes: if any restore point (for example from Windows Update or an app install) is newer than this, the scheduled one is considered done and is not created. 0 = never skip.
+Skip if a restore point was created in the last N minutes: if any restore point is newer than this (from Windows Update or an app install, for example), the scheduled one is not needed and is skipped. 0 = never skip.
 
-Not configured: create on battery as well, never skip.
+Restore points on demand ignore both conditions.
 
-Registry values (REG_DWORD): SkipOnBattery (0/1), SkipIfRecentMinutes (0-10080).</string>
+Not configured: creates on battery power too and never skips.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+SkipOnBattery (REG_DWORD): 0-1
+SkipIfRecentMinutes (REG_DWORD): 0-10080</string>
+
+      <string id="DetailedLog">Write a detailed log</string>
+      <string id="DetailedLog_Help">Also logs what each check decided and why, for example why no restore point was due. Turn it on only while you investigate a problem.
+
+Log file: %SystemRoot%\Logs\RestorePointManager\RestorePointManager.log. It never uses more than 2 MB.
+
+Disabled or Not configured: the log only has restore points created, skipped, deleted or failed, and changes of the policy.
+
+Registry: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+VerboseLog (REG_DWORD): 0-1</string>
     </stringTable>
     <presentationTable>
       <presentation id="RestorePointName">
@@ -132,11 +207,25 @@ Registry values (REG_DWORD): SkipOnBattery (0/1), SkipIfRecentMinutes (0-10080).
         <decimalTextBox refId="DayOfMonth" defaultValue="1" spinStep="1">Day of the month, for monthly:</decimalTextBox>
         <checkBox refId="CreateAtStartup" defaultChecked="false">Also create at every startup</checkBox>
       </presentation>
+      <presentation id="RandomDelay">
+        <decimalTextBox refId="RandomDelayMinutes" defaultValue="60" spinStep="15">Maximum delay (minutes; 0 = no delay):</decimalTextBox>
+      </presentation>
+      <presentation id="OnDemandRestorePoint">
+        <textBox refId="OnDemandId">
+          <label>Identifier (a new one creates a new restore point):</label>
+        </textBox>
+      </presentation>
       <presentation id="SystemProtection">
         <decimalTextBox refId="MaxStoragePercent" defaultValue="10" spinStep="1">Maximum disk usage for restore points (%; 0 = do not change):</decimalTextBox>
       </presentation>
+      <presentation id="MinimumFreeSpace">
+        <decimalTextBox refId="MinFreeSpaceGB" defaultValue="10" spinStep="1">Minimum free space (GB; 0 = no minimum):</decimalTextBox>
+      </presentation>
       <presentation id="Retention">
         <decimalTextBox refId="MaxRestorePoints" defaultValue="10" spinStep="1">Maximum restore points created by this solution (0 = no limit):</decimalTextBox>
+      </presentation>
+      <presentation id="RetentionAge">
+        <decimalTextBox refId="MaxAgeDays" defaultValue="30" spinStep="1">Maximum age (days; 0 = no limit):</decimalTextBox>
       </presentation>
       <presentation id="Conditions">
         <checkBox refId="SkipOnBattery" defaultChecked="true">Do not create on battery power</checkBox>

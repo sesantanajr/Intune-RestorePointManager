@@ -1,68 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- RestorePointManager.adml (pt-BR) - https://github.com/sesantanajr/Intune-RestorePointManager -->
-<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
-  <displayName>Intune Restore Point Manager</displayName>
-  <description>Pontos de Restauração do Sistema agendados, configurados pelo Intune ou por Política de Grupo.</description>
+<!-- Restore Point Manager 2.0 (pt-BR) - https://github.com/sesantanajr/Intune-RestorePointManager -->
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="2.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Restore Point Manager</displayName>
+  <description>Pontos de restauração do Windows agendados, configurados pelo Intune ou por Política de Grupo.</description>
   <resources>
     <stringTable>
-      <string id="SUPPORTED_RestorePointManager_1_0">Windows 10 versão 1809 ou posterior e Windows 11 (edições cliente; a Restauração do Sistema não existe no Windows Server)</string>
+      <string id="SUPPORTED_RestorePointManager_1_0">Restore Point Manager 1.0 ou posterior, no Windows 10 versão 1809 ou posterior e no Windows 11</string>
+      <string id="SUPPORTED_RestorePointManager_2_0">Restore Point Manager 2.0 ou posterior, no Windows 10 versão 1809 ou posterior e no Windows 11</string>
       <string id="Cat_Jornada365">Jornada 365</string>
       <string id="Cat_RestorePointManager">Pontos de Restauração</string>
 
       <string id="EnableRestorePoints">Ativar pontos de restauração agendados</string>
       <string id="EnableRestorePoints_Help">Chave geral do Restore Point Manager.
 
-Habilitado: o dispositivo cria pontos de Restauração do Sistema conforme as demais políticas desta categoria. Se nenhuma outra política estiver configurada, cria um ponto por dia às 12:00 com o nome "Intune - yyyy-MM-dd HH:mm".
+Habilitado: o dispositivo cria pontos de restauração conforme as outras políticas desta categoria. Se nenhuma delas estiver configurada, cria um por dia, às 12:00, com o nome "Intune - 2026-12-24 12:00".
 
-Desabilitado ou Não configurado: esta solução não cria nenhum ponto. Os pontos criados pelo próprio Windows (atualizações, drivers, instalação de aplicativos) não são afetados.
+Desabilitado ou Não configurado: o Restore Point Manager não cria nem altera nada. Os pontos criados pelo Windows (atualizações, drivers, instalação de aplicativos) não são afetados.
 
-Requisito: o motor do Restore Point Manager (Install-RestorePointManager.ps1, implantado como script de plataforma ou correção do Intune) precisa estar instalado no dispositivo. O motor é uma Tarefa Agendada nativa do Windows que executa o Windows PowerShell como SYSTEM; nenhum software de terceiros é usado.
+Requisito: o aplicativo Restore Point Manager precisa estar instalado no dispositivo. As políticas sozinhas não fazem nada. A Restauração do Sistema existe no Windows 10 e no Windows 11, não no Windows Server.
 
-Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager\Enabled (REG_DWORD, 1 = ligado, 0 = desligado).</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+Enabled (REG_DWORD): 1 = ligado, 0 = desligado</string>
 
       <string id="RestorePointName">Nome do ponto de restauração</string>
-      <string id="RestorePointName_Help">Define a descrição (nome) de cada ponto de restauração, como aparece na Restauração do Sistema (rstrui.exe).
+      <string id="RestorePointName_Help">Define o nome dos pontos de restauração, como aparece na Restauração do Sistema (rstrui.exe).
 
-Modelo do nome: texto livre com marcadores, substituídos no momento da criação:
-  {DATA} ou {DATE}  - data no "Formato da data" abaixo
-  {HORA} ou {TIME}  - hora no "Formato da hora" abaixo
-  {COMPUTADOR} ou {COMPUTER} - nome do dispositivo
-Exemplo: "Intune - {DATA} {HORA}" vira "Intune - 12/12/2026 14:30".
-Se o modelo não tiver {DATA}/{HORA}, a data e a hora são acrescentadas ao final, para que cada ponto tenha um nome único.
+Modelo do nome: texto com marcadores, trocados no momento da criação.
+  {DATA} - data, no "Formato da data" abaixo
+  {HORA} - hora, no "Formato da hora" abaixo
+  {COMPUTADOR} - nome do dispositivo
+  {BUILD} - build do Windows, como 26100.4061 (versão 2.0 ou posterior)
+{DATE}, {TIME} e {COMPUTER} também funcionam. Exemplo: "Intune - {DATA} {HORA}" vira "Intune - 24/12/2026 12:00". Se o modelo não tiver data nem hora, as duas são acrescentadas no final, para que cada nome seja único.
 
-Formato da data e Formato da hora: formatos personalizados do .NET, aplicados com a cultura invariável ("/" e ":" ficam como foram digitados). Exemplos: dd/MM/yyyy, yyyy-MM-dd, dd-MM-yy, HH:mm, HH'h'mm, HH:mm:ss.
+Formato da data e Formato da hora: formatos personalizados do .NET. "/" e ":" ficam como foram digitados em qualquer idioma do Windows. Exemplos: dd/MM/yyyy, yyyy-MM-dd, HH:mm, HH'h'mm. Um formato inválido é trocado pelo padrão e informado no log.
 
-Tipo: o tipo de ponto de restauração do Windows. "Alteração de configurações do sistema" é o recomendado.
+Tipo: o tipo que o Windows registra para o ponto. Mantenha "Alteração de configurações do sistema", a menos que alguma ferramenta sua espere o outro.
 
-O nome final é limitado a 200 caracteres. Caracteres não imprimíveis são removidos.
+Um nome com mais de 200 caracteres é cortado.
 
-Não configurado: modelo "Intune - {DATE} {TIME}", data yyyy-MM-dd, hora HH:mm, tipo "Alteração de configurações do sistema".
+Não configurado: "Intune - {DATE} {TIME}", yyyy-MM-dd, HH:mm, Alteração de configurações do sistema.
 
-Valores no registro (REG_SZ): NameTemplate, DateFormat, TimeFormat. (REG_DWORD): RestorePointType (12 = alteração de configurações, 0 = instalação de aplicativo).</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+NameTemplate, DateFormat, TimeFormat (REG_SZ)
+RestorePointType (REG_DWORD): 12 = alteração de configurações do sistema, 0 = instalação de aplicativo</string>
       <string id="RestorePointType_ModifySettings">Alteração de configurações do sistema (recomendado)</string>
       <string id="RestorePointType_ApplicationInstall">Instalação de aplicativo</string>
 
       <string id="RestorePointSchedule">Frequência dos pontos de restauração</string>
-      <string id="RestorePointSchedule_Help">Define com que frequência um ponto de restauração é criado.
+      <string id="RestorePointSchedule_Help">Define quando os pontos de restauração são criados.
 
 Frequência:
-  A cada N horas - um ponto quando passarem pelo menos "Intervalo (horas)" desde o último.
-  Diariamente - todo dia no "Horário".
-  Semanalmente - toda semana no "Dia da semana", no "Horário".
-  Mensalmente - todo mês no "Dia do mês", no "Horário". Se o mês for mais curto (por exemplo dia 31 em abril), usa o último dia do mês.
-  A cada inicialização - um ponto após cada inicialização do Windows.
+  A cada N horas - quando passar o "Intervalo (horas)" desde o último
+  Diariamente - todo dia, no "Horário"
+  Semanalmente - no "Dia da semana", no "Horário"
+  Mensalmente - no "Dia do mês", no "Horário"; em meses mais curtos, no último dia
+  A cada inicialização - um depois de cada inicialização do Windows, inclusive a Inicialização Rápida
 
-Horário: formato 24 horas HH:mm, no horário local do dispositivo (por exemplo 12:00 ou 08:30).
+Horário: formato de 24 horas HH:mm, no horário local do dispositivo.
 
-Criar também a cada inicialização: além da frequência acima, cria um ponto após cada inicialização do Windows.
+Criar também a cada inicialização: mais um ponto depois de cada inicialização do Windows, além da frequência acima.
 
-Recuperação: o motor verifica a cada 15 minutos. Se o dispositivo estava desligado ou em suspensão no horário agendado, o ponto é criado na primeira verificação depois que ele voltar (o quanto antes), nunca duas vezes para o mesmo período.
+Se o dispositivo estiver desligado ou em suspensão no horário, o ponto é criado assim que ele voltar, uma única vez. Depois de uma inicialização do Windows, o motor espera 5 minutos para não deixar a entrada do usuário mais lenta.
 
-Limite do Windows: por padrão o Windows recusa um segundo ponto dentro de 24 horas. O motor libera esse limite só no momento do seu próprio ponto e devolve o valor original logo em seguida (SystemRestorePointCreationFrequency).
+Por padrão, o Windows ignora um segundo ponto em menos de 24 horas. O motor libera esse limite só enquanto cria o próprio ponto e depois devolve o valor original (SystemRestorePointCreationFrequency).
 
-Não configurado: diariamente às 12:00.
+Não configurado: todo dia às 12:00.
 
-Valores no registro (REG_DWORD): Frequency (1 = a cada N horas, 2 = diária, 3 = semanal, 4 = mensal, 5 = a cada inicialização), IntervalHours (1-720), DayOfWeek (0 = domingo ... 6 = sábado), DayOfMonth (1-31), CreateAtStartup (0/1). (REG_SZ): TimeOfDay.</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+Frequency (REG_DWORD): 1 = a cada N horas, 2 = diária, 3 = semanal, 4 = mensal, 5 = a cada inicialização
+IntervalHours (REG_DWORD): 1-720
+TimeOfDay (REG_SZ): HH:mm
+DayOfWeek (REG_DWORD): 0-6, 0 = domingo
+DayOfMonth (REG_DWORD): 1-31
+CreateAtStartup (REG_DWORD): 0-1</string>
       <string id="Frequency_Interval">A cada N horas</string>
       <string id="Frequency_Daily">Diariamente</string>
       <string id="Frequency_Weekly">Semanalmente</string>
@@ -76,34 +86,99 @@ Valores no registro (REG_DWORD): Frequency (1 = a cada N horas, 2 = diária, 3 =
       <string id="DayOfWeek_Friday">Sexta-feira</string>
       <string id="DayOfWeek_Saturday">Sábado</string>
 
+      <string id="RandomDelay">Distribuir os pontos de restauração em um período</string>
+      <string id="RandomDelay_Help">Atrasa o horário agendado em uma quantidade de minutos diferente em cada dispositivo, para que nem todos criem pontos no mesmo instante. Útil quando muitas máquinas virtuais usam o mesmo armazenamento.
+
+Cada dispositivo sorteia um número entre 0 e o máximo abaixo e fica sempre com ele. Com 12:00 e máximo de 120 minutos, um dispositivo que sorteou 37 cria os pontos às 12:37 todos os dias.
+
+Vale para as frequências diária, semanal e mensal. Não vale para "A cada N horas", para inicializações, para o primeiro ponto do dispositivo nem para pontos sob demanda.
+
+Não configurado: sem atraso.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+RandomDelayMinutes (REG_DWORD): 0-720</string>
+
+      <string id="OnDemandRestorePoint">Criar um ponto de restauração agora (sob demanda)</string>
+      <string id="OnDemandRestorePoint_Help">Cria mais um ponto de restauração em cada dispositivo que receber esta política, fora do agendamento. Use antes de uma mudança grande, como uma atualização de recursos ou a distribuição de um driver.
+
+Digite qualquer identificador, por exemplo CHG-1042. O dispositivo cria o ponto na próxima verificação, até 15 minutos depois de receber a política, e acrescenta o identificador ao nome: "Intune - 24/12/2026 15:10 [CHG-1042]". Depois ele guarda o identificador, para não criar outro. Para um novo ponto, digite um novo identificador.
+
+Esses pontos ignoram as condições de bateria e de ponto recente, mas esperam o espaço livre mínimo. "Ativar pontos de restauração agendados" precisa estar Habilitado.
+
+Não configurado: nenhum ponto sob demanda.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+OnDemandId (REG_SZ): até 64 caracteres</string>
+
       <string id="SystemProtection">Ativar a Proteção do Sistema na unidade do Windows</string>
-      <string id="SystemProtection_Help">A Restauração do Sistema só funciona com a Proteção do Sistema ligada na unidade do Windows (normalmente C:). Em muitos dispositivos novos ela vem desligada.
+      <string id="SystemProtection_Help">O Windows só cria pontos de restauração com a Proteção do Sistema ligada na unidade do Windows (normalmente C:). Em muitos dispositivos novos ela vem desligada.
 
-Habilitado: antes de criar um ponto, o motor liga a Proteção do Sistema na unidade do Windows (Enable-ComputerRestore) e, quando "Uso máximo do disco" for de 1 a 100, define o espaço máximo dos pontos de restauração nessa porcentagem da unidade (vssadmin resize shadowstorage). 0 mantém o tamanho atual. Quando o espaço enche, o Windows apaga os pontos mais antigos sozinho.
+Habilitado: antes de criar um ponto, o motor liga a Proteção do Sistema se ela estiver desligada. "Uso máximo do disco" também limita o espaço dos pontos a essa porcentagem da unidade; quando o espaço enche, o Windows apaga os mais antigos. 0 mantém o limite atual.
 
-Desabilitado ou Não configurado: a Proteção do Sistema não é alterada. Se estiver desligada, os pontos não podem ser criados e o motor informa "SystemProtectionOff".
+Desabilitado ou Não configurado: o motor não altera a Proteção do Sistema. Se ela estiver desligada, nenhum ponto pode ser criado, e a falha é informada.
 
-Respeitado: se a Restauração do Sistema estiver desligada pela política do Windows "Desativar a Restauração do Sistema" (HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\DisableSR = 1), o motor não faz nada e informa "DisabledByWindowsPolicy".
+A política do Windows "Desativar a Restauração do Sistema" sempre prevalece: enquanto ela estiver habilitada, o motor não cria nada e informa DisabledByWindowsPolicy.
 
-Valores no registro (REG_DWORD): EnsureSystemProtection (0/1), MaxStoragePercent (0-100).</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+EnsureSystemProtection (REG_DWORD): 0-1
+MaxStoragePercent (REG_DWORD): 0-100</string>
+
+      <string id="MinimumFreeSpace">Espaço livre mínimo na unidade do Windows</string>
+      <string id="MinimumFreeSpace_Help">Os pontos de restauração só são criados enquanto a unidade do Windows tiver pelo menos este espaço livre. Com menos, o ponto agendado espera por espaço, e o dispositivo informa WaitingForDiskSpace. Use para proteger dispositivos com discos pequenos.
+
+0: sem mínimo. O próprio Windows precisa de cerca de 300 MB.
+
+Não configurado: sem mínimo.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MinFreeSpaceGB (REG_DWORD): 0-500</string>
 
       <string id="Retention">Quantidade máxima de pontos mantidos</string>
-      <string id="Retention_Help">Limita quantos pontos criados por esta solução ficam guardados. Ao passar do limite, os mais antigos criados por esta solução são apagados. Pontos criados pelo Windows, por atualizações ou por outros programas nunca são apagados.
+      <string id="Retention_Help">Mantém só os pontos mais novos criados pelo Restore Point Manager e apaga os mais antigos dele. Pontos criados pelo Windows ou por outros programas nunca são apagados.
 
-0: sem limite (o Windows remove pontos antigos quando o espaço reservado enche).
+0: sem limite. O Windows apaga os pontos mais antigos quando o espaço reservado enche.
 
 Não configurado: sem limite.
 
-Valor no registro (REG_DWORD): MaxRestorePoints (0-64).</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxRestorePoints (REG_DWORD): 0-64</string>
+
+      <string id="RetentionAge">Idade máxima dos pontos mantidos</string>
+      <string id="RetentionAge_Help">Apaga os pontos criados pelo Restore Point Manager que tiverem mais dias do que o número abaixo. O mais novo é sempre mantido, para que um dispositivo que ficou muito tempo desligado não perca o único ponto que tem. Pontos criados pelo Windows ou por outros programas nunca são apagados.
+
+Funciona junto com "Quantidade máxima de pontos mantidos": um ponto que passar de qualquer um dos dois limites é apagado.
+
+O Windows 11 versão 24H2 e posteriores já apagam sozinhos os pontos com mais de 60 dias.
+
+0: sem limite.
+
+Não configurado: sem limite.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+MaxAgeDays (REG_DWORD): 0-365</string>
 
       <string id="Conditions">Condições para criar pontos de restauração</string>
-      <string id="Conditions_Help">Não criar na bateria: em notebooks funcionando na bateria, o ponto espera o dispositivo ser ligado na tomada (verificado a cada 15 minutos).
+      <string id="Conditions_Help">Não criar na bateria: o ponto agendado espera o dispositivo ser ligado na tomada.
 
-Pular se houve um ponto nos últimos N minutos: se existir qualquer ponto (por exemplo do Windows Update ou de uma instalação) mais novo que isso, o ponto agendado é considerado feito e não é criado. 0 = nunca pular.
+Pular se houve um ponto nos últimos N minutos: se existir qualquer ponto mais novo do que isso (do Windows Update ou de uma instalação, por exemplo), o agendado não é necessário e é pulado. 0 = nunca pular.
+
+Os pontos sob demanda ignoram as duas condições.
 
 Não configurado: cria também na bateria e nunca pula.
 
-Valores no registro (REG_DWORD): SkipOnBattery (0/1), SkipIfRecentMinutes (0-10080).</string>
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+SkipOnBattery (REG_DWORD): 0-1
+SkipIfRecentMinutes (REG_DWORD): 0-10080</string>
+
+      <string id="DetailedLog">Gravar um log detalhado</string>
+      <string id="DetailedLog_Help">Grava também o que cada verificação decidiu e por quê, por exemplo por que nenhum ponto era necessário. Ligue só enquanto investiga um problema.
+
+Arquivo de log: %SystemRoot%\Logs\RestorePointManager\RestorePointManager.log. Ele nunca usa mais de 2 MB.
+
+Desabilitado ou Não configurado: o log só tem os pontos criados, pulados, apagados ou com falha e as mudanças da política.
+
+Registro: HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager
+VerboseLog (REG_DWORD): 0-1</string>
     </stringTable>
     <presentationTable>
       <presentation id="RestorePointName">
@@ -132,11 +207,25 @@ Valores no registro (REG_DWORD): SkipOnBattery (0/1), SkipIfRecentMinutes (0-100
         <decimalTextBox refId="DayOfMonth" defaultValue="1" spinStep="1">Dia do mês, para mensal:</decimalTextBox>
         <checkBox refId="CreateAtStartup" defaultChecked="false">Criar também a cada inicialização</checkBox>
       </presentation>
+      <presentation id="RandomDelay">
+        <decimalTextBox refId="RandomDelayMinutes" defaultValue="60" spinStep="15">Atraso máximo (minutos; 0 = sem atraso):</decimalTextBox>
+      </presentation>
+      <presentation id="OnDemandRestorePoint">
+        <textBox refId="OnDemandId">
+          <label>Identificador (um novo identificador cria um novo ponto):</label>
+        </textBox>
+      </presentation>
       <presentation id="SystemProtection">
         <decimalTextBox refId="MaxStoragePercent" defaultValue="10" spinStep="1">Uso máximo do disco para pontos de restauração (%; 0 = não alterar):</decimalTextBox>
       </presentation>
+      <presentation id="MinimumFreeSpace">
+        <decimalTextBox refId="MinFreeSpaceGB" defaultValue="10" spinStep="1">Espaço livre mínimo (GB; 0 = sem mínimo):</decimalTextBox>
+      </presentation>
       <presentation id="Retention">
         <decimalTextBox refId="MaxRestorePoints" defaultValue="10" spinStep="1">Máximo de pontos criados por esta solução (0 = sem limite):</decimalTextBox>
+      </presentation>
+      <presentation id="RetentionAge">
+        <decimalTextBox refId="MaxAgeDays" defaultValue="30" spinStep="1">Idade máxima (dias; 0 = sem limite):</decimalTextBox>
       </presentation>
       <presentation id="Conditions">
         <checkBox refId="SkipOnBattery" defaultChecked="true">Não criar na bateria</checkBox>

@@ -1,0 +1,883 @@
+use super::*;
+use crate::clock::{FixedZone, TICKS_PER_DAY, TICKS_PER_MINUTE, parse_iso};
+use crate::policy::Raw;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+/// Behaves like Windows, including its traps.
+struct Fake {
+    now: Cell<Utc>,
+    zone: FixedZone,
+    session_start: Cell<Option<Utc>>,
+    device: RefCell<&'static Device>,
+    values: RefCell<Values>,
+    previous_version: RefCell<Option<String>>,
+    disabled_by_policy: Cell<bool>,
+    battery: Cell<bool>,
+    free: Cell<u64>,
+    points: RefCell<Vec<RestorePoint>>,
+    next_sequence: Cell<u32>,
+    protection: Cell<bool>,
+    /// What `protection_is_on` answers when it is wrong.
+    wrong_protection: Cell<Option<bool>>,
+    protection_can_be_turned_on: Cell<bool>,
+    storage: Cell<Option<Storage>>,
+    frequency: Cell<Option<u32>>,
+    /// The device loses power while the restore point is being created.
+    power_loss: Cell<bool>,
+    creation_error: RefCell<Option<String>>,
+    removal_error: Cell<bool>,
+    enumeration_error: Cell<bool>,
+    log: RefCell<Vec<(Level, String)>>,
+    events: RefCell<Vec<(Event, String)>>,
+}
+
+fn device(is_client: bool) -> &'static Device {
+    Box::leak(Box::new(Device {
+        computer: "PC-01".into(),
+        build: "26100.4061".into(),
+        is_client,
+        id: "4c4c4544-0042-3510-8051".into(),
+    }))
+}
+
+fn local(text: &str) -> Utc {
+    parse_iso(text, &FixedZone(-180)).unwrap()
+}
+
+impl Fake {
+    fn new(now: &str) -> Self {
+        Self {
+            now: Cell::new(local(now)),
+            zone: FixedZone(-180),
+            session_start: Cell::new(Some(local("2026-12-01T08:00:00"))),
+            device: RefCell::new(device(true)),
+            values: RefCell::default(),
+            previous_version: RefCell::default(),
+            disabled_by_policy: Cell::new(false),
+            battery: Cell::new(false),
+            free: Cell::new(100 * GIGABYTE),
+            points: RefCell::default(),
+            next_sequence: Cell::new(100),
+            protection: Cell::new(true),
+            wrong_protection: Cell::new(None),
+            protection_can_be_turned_on: Cell::new(true),
+            storage: Cell::new(Some(Storage { used: 0, limit: 2 * GIGABYTE, volume: 200 * GIGABYTE })),
+            frequency: Cell::new(None),
+            power_loss: Cell::new(false),
+            creation_error: RefCell::default(),
+            removal_error: Cell::new(false),
+            enumeration_error: Cell::new(false),
+            log: RefCell::default(),
+            events: RefCell::default(),
+        }
+        .with(&[("Enabled", 1)])
+    }
+
+    fn with(self, numbers: &[(&str, u64)]) -> Self {
+        self.set(numbers);
+        self
+    }
+
+    fn set(&self, numbers: &[(&str, u64)]) {
+        for (name, value) in numbers {
+            self.values.borrow_mut().set(name, Raw::Number(*value));
+        }
+    }
+
+    fn set_text(&self, name: &str, value: &str) {
+        self.values.borrow_mut().set(name, Raw::Text(value.into()));
+    }
+
+    fn at(&self, now: &str) -> &Self {
+        self.now.set(local(now));
+        self
+    }
+
+    /// Another program creates a restore point.
+    fn foreign(&self, description: &str, created: &str) -> u32 {
+        let sequence = self.next_sequence.get();
+        self.next_sequence.set(sequence + 1);
+        self.points.borrow_mut().push(RestorePoint {
+            sequence,
+            description: description.into(),
+            created: Some(local(created)),
+            kind: 0,
+        });
+        sequence
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.points.borrow().iter().map(|point| point.description.clone()).collect()
+    }
+
+    fn event_ids(&self) -> Vec<Event> {
+        self.events.borrow().iter().map(|(event, _)| *event).collect()
+    }
+
+    fn logged(&self, text: &str) -> usize {
+        self.log.borrow().iter().filter(|(_, line)| line.contains(text)).count()
+    }
+}
+
+impl Host for Fake {
+    fn now(&self) -> Utc {
+        self.now.get()
+    }
+    fn zone(&self) -> &dyn Zone {
+        &self.zone
+    }
+    fn session_start(&self) -> Option<Utc> {
+        self.session_start.get()
+    }
+    fn device(&self) -> &Device {
+        *self.device.borrow()
+    }
+    fn policy(&self) -> Result<Values, Failure> {
+        Ok(self.values.borrow().clone())
+    }
+    fn remove_previous_version(&self) -> Result<Option<String>, Failure> {
+        Ok(self.previous_version.borrow_mut().take())
+    }
+    fn restore_is_disabled_by_policy(&self) -> bool {
+        self.disabled_by_policy.get()
+    }
+    fn on_battery(&self) -> bool {
+        self.battery.get()
+    }
+    fn free_space(&self) -> Result<u64, Failure> {
+        Ok(self.free.get())
+    }
+    fn restore_points(&self) -> Result<Vec<RestorePoint>, Failure> {
+        if self.enumeration_error.get() {
+            return Err(Failure::new("WMI is broken"));
+        }
+        Ok(self.points.borrow().clone())
+    }
+    fn protection_is_on(&self) -> bool {
+        self.wrong_protection.get().unwrap_or(self.protection.get())
+    }
+    fn turn_on_protection(&self) -> Result<(), Failure> {
+        if !self.protection_can_be_turned_on.get() {
+            return Err(Failure::new("access denied"));
+        }
+        self.protection.set(true);
+        Ok(())
+    }
+    fn storage(&self) -> Result<Option<Storage>, Failure> {
+        Ok(self.storage.get())
+    }
+    fn limit_storage(&self, percent: u32) -> Result<(), Failure> {
+        let storage = self.storage.get().expect("Windows refuses to resize storage that does not exist");
+        let limit = (u128::from(storage.volume) * u128::from(percent) / 100) as u64;
+        self.storage.set(Some(Storage { limit, ..storage }));
+        Ok(())
+    }
+    fn creation_frequency(&self) -> Result<Option<u32>, Failure> {
+        Ok(self.frequency.get())
+    }
+    fn set_creation_frequency(&self, value: Option<u32>) -> Result<(), Failure> {
+        self.frequency.set(value);
+        Ok(())
+    }
+    fn create_restore_point(&self, name: &str, kind: u32) -> Result<(), Failure> {
+        if let Some(text) = &*self.creation_error.borrow() {
+            return Err(Failure::new(text.clone()));
+        }
+        assert!(!self.power_loss.get(), "power loss");
+        if !self.protection.get() {
+            return Err(Failure { text: "SRSetRestorePointW failed: 1058".into(), protection_off: true });
+        }
+        // Windows answers "success" and creates nothing when the last restore point is too recent.
+        let minutes = i64::from(self.frequency.get().unwrap_or(1440));
+        let newest = self.points.borrow().iter().filter_map(|point| point.created).max();
+        if minutes > 0 && newest.is_some_and(|newest| self.now.get().minutes_since(newest) < minutes) {
+            return Ok(());
+        }
+        self.now.set(Utc(self.now.get().0 + 20 * 10_000_000)); // it takes a while
+        self.foreign(name, "2026-01-01T00:00:00");
+        let mut points = self.points.borrow_mut();
+        let point = points.last_mut().unwrap();
+        point.created = Some(self.now.get());
+        point.kind = kind;
+        drop(points);
+        if self.storage.get().is_none() {
+            self.storage.set(Some(Storage { used: 1, limit: 4 * GIGABYTE, volume: 200 * GIGABYTE }));
+        }
+        Ok(())
+    }
+    fn remove_restore_point(&self, sequence: u32) -> Result<(), Failure> {
+        if self.removal_error.get() {
+            return Err(Failure::new("denied"));
+        }
+        self.points.borrow_mut().retain(|point| point.sequence != sequence);
+        Ok(())
+    }
+    fn pause(&self, duration: Duration) {
+        self.now.set(Utc(self.now.get().0 + duration.as_secs() as i64 * 10_000_000));
+    }
+    fn log(&self, level: Level, text: &str) {
+        self.log.borrow_mut().push((level, text.into()));
+    }
+    fn event(&self, event: Event, text: &str) {
+        self.events.borrow_mut().push((event, text.into()));
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Value {
+    Text(String),
+    Number(u32),
+    List(Vec<String>),
+}
+
+#[derive(Clone, Debug, Default)]
+struct Map {
+    values: BTreeMap<String, Value>,
+    read_only: bool,
+}
+
+impl Map {
+    fn write(&mut self, name: &str, value: Option<Value>) -> Result<(), Failure> {
+        if self.read_only {
+            return Err(Failure::new("access denied"));
+        }
+        match value {
+            Some(value) => self.values.insert(name.into(), value),
+            None => self.values.remove(name),
+        };
+        Ok(())
+    }
+}
+
+impl Store for Map {
+    fn text(&self, name: &str) -> Option<String> {
+        if let Some(Value::Text(text)) = self.values.get(name) { Some(text.clone()) } else { None }
+    }
+    fn number(&self, name: &str) -> Option<u32> {
+        if let Some(Value::Number(number)) = self.values.get(name) { Some(*number) } else { None }
+    }
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        if let Some(Value::List(list)) = self.values.get(name) { Some(list.clone()) } else { None }
+    }
+    fn set_text(&mut self, name: &str, value: &str) -> Result<(), Failure> {
+        self.write(name, Some(Value::Text(value.into())))
+    }
+    fn set_number(&mut self, name: &str, value: u32) -> Result<(), Failure> {
+        self.write(name, Some(Value::Number(value)))
+    }
+    fn set_list(&mut self, name: &str, value: &[String]) -> Result<(), Failure> {
+        self.write(name, Some(Value::List(value.into())))
+    }
+    fn remove(&mut self, name: &str) -> Result<(), Failure> {
+        self.write(name, None)
+    }
+}
+
+fn check(host: &Fake, store: &mut Map) -> RunResult {
+    match run(host, store, &Request::Check) {
+        Outcome::Finished { result, .. } => result,
+        Outcome::WaitUntil(until) => panic!("waits until {}", host.zone.to_local(until)),
+    }
+}
+
+fn waits_until(host: &Fake, store: &mut Map) -> String {
+    match run(host, store, &Request::Check) {
+        Outcome::WaitUntil(until) => host.zone.to_local(until).to_string(),
+        Outcome::Finished { result, message } => panic!("{result}: {message}"),
+    }
+}
+
+#[test]
+fn first_run_creates_a_restore_point_and_saves_the_result() {
+    let host = Fake::new("2026-12-12T10:00:00");
+    let mut store = Map::default();
+    assert_eq!(check(&host, &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Intune - 2026-12-12 10:00"]);
+    let text = |name| store.text(name).unwrap_or_default();
+    assert_eq!(text(state::LAST_RESULT), "Created");
+    assert_eq!(text(state::HEALTH), "Healthy");
+    assert_eq!(text(state::LAST_MESSAGE), "Restore point \"Intune - 2026-12-12 10:00\" created (sequence 100).");
+    assert_eq!(text(state::LAST_CREATED_NAME), "Intune - 2026-12-12 10:00");
+    assert_eq!(text(state::LAST_CREATED_TIME), "2026-12-12T10:00:20.0000000-03:00");
+    assert_eq!(text(state::LAST_SATISFIED), "2026-12-12T10:00:00.0000000-03:00");
+    assert_eq!(text(state::NEXT_DUE), "2026-12-12T12:00:00.0000000-03:00");
+    assert_eq!(text(state::ENGINE_VERSION), VERSION);
+    assert_eq!(store.number(state::LAST_CREATED_SEQUENCE), Some(100));
+    assert_eq!(state::owned(&store).len(), 1);
+    assert_eq!(host.event_ids(), [Event::Created]);
+    assert_eq!(host.points.borrow()[0].kind, 12);
+}
+
+#[test]
+fn a_check_that_finds_nothing_to_do_keeps_the_last_result() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    assert_eq!(check(&host, &mut store), RunResult::Created);
+    let when = store.text(state::LAST_RESULT_TIME);
+    assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(store.text(state::LAST_RESULT).as_deref(), Some("Created"));
+    assert_eq!(store.text(state::LAST_RESULT_TIME), when);
+    assert_eq!(store.text(state::LAST_RUN).as_deref(), Some("2026-12-12T12:15:00.0000000-03:00"));
+    assert_eq!(store.text(state::NEXT_DUE).as_deref(), Some("2026-12-13T12:00:00.0000000-03:00"));
+    assert_eq!(check(host.at("2026-12-13T12:00:01"), &mut store), RunResult::Created);
+    assert_eq!(host.names().len(), 2);
+}
+
+#[test]
+fn waits_for_a_time_that_comes_before_the_next_check() {
+    let host = Fake::new("2026-12-12T10:00:00");
+    host.set_text("TimeOfDay", "12:07");
+    let mut store = Map::default();
+    check(&host, &mut store);
+    assert_eq!(check(host.at("2026-12-12T11:45:00"), &mut store), RunResult::NotDue);
+    assert_eq!(waits_until(host.at("2026-12-12T12:00:00"), &mut store), "2026-12-12 12:07:00");
+    assert_eq!(check(host.at("2026-12-12T12:07:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names()[1], "Intune - 2026-12-12 12:07");
+    // The next check happens at the scheduled minute, so there is nothing to wait for.
+    host.set_text("TimeOfDay", "18:00");
+    assert_eq!(check(host.at("2026-12-12T17:45:02"), &mut store), RunResult::NotDue);
+}
+
+#[test]
+fn never_in_the_first_minutes_after_startup() {
+    let host = Fake::new("2026-12-12T09:01:00").with(&[("Frequency", 5)]);
+    let mut store = Map::default();
+    host.session_start.set(Some(local("2026-12-12T09:00:00")));
+    assert_eq!(waits_until(&host, &mut store), "2026-12-12 09:05:00");
+    assert_eq!(check(host.at("2026-12-12T09:05:00"), &mut store), RunResult::Created);
+    assert_eq!(check(host.at("2026-12-12T09:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(store.text(state::NEXT_DUE), None);
+    host.session_start.set(Some(local("2026-12-12T14:00:00")));
+    assert_eq!(check(host.at("2026-12-12T14:05:02"), &mut store), RunResult::Created);
+}
+
+#[test]
+fn on_demand_creates_exactly_one() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("SkipOnBattery", 1), ("SkipIfRecentMinutes", 1440)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    host.battery.set(true);
+    host.set_text("OnDemandId", "CHG-1042");
+    assert_eq!(check(host.at("2026-12-12T14:30:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names()[1], "Intune - 2026-12-12 14:30 [CHG-1042]");
+    assert_eq!(check(host.at("2026-12-12T14:45:00"), &mut store), RunResult::NotDue);
+    host.set_text("OnDemandId", "CHG-1043");
+    assert_eq!(check(host.at("2026-12-12T15:00:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names().len(), 3);
+}
+
+#[test]
+fn on_demand_is_tried_again_after_a_failure() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    check(&host, &mut store);
+    host.set_text("OnDemandId", "CHG-1042");
+    *host.creation_error.borrow_mut() = Some("VSS error".into());
+    assert_eq!(check(host.at("2026-12-12T13:00:00"), &mut store), RunResult::Failed);
+    *host.creation_error.borrow_mut() = None;
+    assert_eq!(check(host.at("2026-12-12T13:15:00"), &mut store), RunResult::Created);
+    assert_eq!(check(host.at("2026-12-12T13:30:00"), &mut store), RunResult::NotDue);
+}
+
+#[test]
+fn waits_for_power() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("SkipOnBattery", 1)]);
+    let mut store = Map::default();
+    host.battery.set(true);
+    for minute in [0, 15, 30] {
+        host.at(&format!("2026-12-12T12:{minute:02}:00"));
+        assert_eq!(check(&host, &mut store), RunResult::WaitingForACPower);
+    }
+    assert_eq!(store.text(state::HEALTH).as_deref(), Some("Waiting"));
+    assert_eq!(store.text(state::LAST_RESULT_TIME).as_deref(), Some("2026-12-12T12:00:00.0000000-03:00"));
+    assert_eq!(host.logged("waiting for the device to be plugged in"), 1);
+    host.battery.set(false);
+    assert_eq!(check(host.at("2026-12-12T12:45:00"), &mut store), RunResult::Created);
+}
+
+#[test]
+fn waits_for_disk_space() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("MinFreeSpaceGB", 10)]);
+    let mut store = Map::default();
+    host.free.set(10 * GIGABYTE - 1);
+    assert_eq!(check(&host, &mut store), RunResult::WaitingForDiskSpace);
+    assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::WaitingForDiskSpace);
+    assert_eq!(host.event_ids(), [Event::WaitingForDiskSpace]);
+    host.free.set(10 * GIGABYTE);
+    assert_eq!(check(host.at("2026-12-12T12:30:00"), &mut store), RunResult::Created);
+}
+
+#[test]
+fn skips_when_another_program_has_just_created_one() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("SkipIfRecentMinutes", 120)]);
+    let mut store = Map::default();
+    host.foreign("Windows Update", "2026-12-12T10:30:00");
+    assert_eq!(check(&host, &mut store), RunResult::SkippedRecentRestorePoint);
+    assert_eq!(host.event_ids(), [Event::Skipped]);
+    assert_eq!(check(host.at("2026-12-12T12:45:00"), &mut store), RunResult::NotDue);
+    assert_eq!(store.text(state::LAST_RESULT).as_deref(), Some("SkippedRecentRestorePoint"));
+    assert_eq!(check(host.at("2026-12-13T12:00:00"), &mut store), RunResult::Created);
+}
+
+#[test]
+fn a_restore_point_dated_in_the_future_is_not_recent() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("SkipIfRecentMinutes", 120)]);
+    host.foreign("Wrong clock", "2027-12-12T10:30:00");
+    host.frequency.set(Some(0));
+    assert_eq!(check(&host, &mut Map::default()), RunResult::Created);
+}
+
+#[test]
+fn failures_are_retried_with_growing_waits() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    *host.creation_error.borrow_mut() = Some("VSS error".into());
+    for check_number in 0..96 {
+        host.now.set(Utc(local("2026-12-12T12:00:00").0 + check_number * 15 * TICKS_PER_MINUTE));
+        assert_eq!(check(&host, &mut store), RunResult::Failed);
+        assert_eq!(store.text(state::LAST_RESULT).as_deref(), Some("Failed"));
+        assert_eq!(store.text(state::HEALTH).as_deref(), Some("Failing"));
+    }
+    assert_eq!(host.event_ids(), [Event::Failed; 8]);
+    assert_eq!(store.number(state::CONSECUTIVE_FAILURES), Some(8));
+    let message = store.text(state::LAST_MESSAGE).unwrap();
+    assert!(
+        message.contains("was not created: VSS error Next attempt after") || message.contains("VSS error"),
+        "{message}"
+    );
+
+    // A restart allows a new attempt at once, and a success clears everything.
+    *host.creation_error.borrow_mut() = None;
+    host.session_start.set(Some(local("2026-12-13T12:00:00")));
+    assert_eq!(check(host.at("2026-12-13T12:05:00"), &mut store), RunResult::Created);
+    assert_eq!(store.number(state::CONSECUTIVE_FAILURES), None);
+    assert_eq!(store.text(state::LAST_FAILURE), None);
+}
+
+#[test]
+fn changing_the_policy_allows_a_new_attempt() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    host.protection.set(false);
+    assert_eq!(check(&host, &mut store), RunResult::Failed);
+    let message = store.text(state::LAST_MESSAGE).unwrap();
+    assert!(message.contains("SystemProtectionOff") && message.contains("fixes that"), "{message}");
+    host.set(&[("EnsureSystemProtection", 1)]);
+    assert_eq!(check(host.at("2026-12-12T12:01:00"), &mut store), RunResult::Created);
+    assert_eq!(host.event_ids(), [Event::Failed, Event::ProtectionTurnedOn, Event::Created]);
+}
+
+#[test]
+fn protection_that_cannot_be_turned_on_is_a_failure() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1)]);
+    host.protection.set(false);
+    host.protection_can_be_turned_on.set(false);
+    assert_eq!(check(&host, &mut Map::default()), RunResult::Failed);
+    assert_eq!(host.logged("System Protection could not be turned on: access denied"), 1);
+}
+
+#[test]
+fn protection_is_turned_on_even_when_windows_says_that_it_is_on() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1)]);
+    host.protection.set(false);
+    host.wrong_protection.set(Some(true));
+    assert_eq!(check(&host, &mut Map::default()), RunResult::Created);
+    assert_eq!(host.event_ids(), [Event::ProtectionTurnedOn, Event::Created]);
+}
+
+#[test]
+fn the_creation_limit_of_windows_is_put_back() {
+    for original in [None, Some(1440), Some(0)] {
+        let host = Fake::new("2026-12-12T12:00:00");
+        let mut store = Map::default();
+        host.foreign("Windows Update", "2026-12-12T11:00:00");
+        host.frequency.set(original);
+        assert_eq!(check(&host, &mut store), RunResult::Created, "{original:?}");
+        assert_eq!(host.frequency.get(), original);
+        assert_eq!(store.text(state::SAVED_FREQUENCY), None);
+
+        *host.creation_error.borrow_mut() = Some("VSS error".into());
+        assert_eq!(check(host.at("2026-12-13T12:00:00"), &mut store), RunResult::Failed);
+        assert_eq!(host.frequency.get(), original);
+    }
+}
+
+#[test]
+fn an_interrupted_creation_is_repaired_in_the_next_run() {
+    for original in [None, Some(720)] {
+        let host = Fake::new("2026-12-12T12:00:00");
+        let mut store = Map::default();
+        host.frequency.set(original);
+        host.power_loss.set(true);
+        let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&host, &mut store)));
+        assert!(crash.is_err());
+        assert_eq!(host.frequency.get(), Some(0), "the trap of version 1");
+        host.power_loss.set(false);
+        assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::Created);
+        assert_eq!(host.frequency.get(), original);
+        assert_eq!(host.logged("An earlier run was interrupted"), 1);
+    }
+}
+
+#[test]
+fn success_without_a_restore_point_is_a_failure() {
+    struct Silent(Fake);
+    // Only the creation differs: it reports success and does nothing.
+    impl Host for Silent {
+        fn create_restore_point(&self, _: &str, _: u32) -> Result<(), Failure> {
+            Ok(())
+        }
+        fn now(&self) -> Utc {
+            self.0.now()
+        }
+        fn zone(&self) -> &dyn Zone {
+            self.0.zone()
+        }
+        fn session_start(&self) -> Option<Utc> {
+            self.0.session_start()
+        }
+        fn device(&self) -> &Device {
+            self.0.device()
+        }
+        fn policy(&self) -> Result<Values, Failure> {
+            self.0.policy()
+        }
+        fn remove_previous_version(&self) -> Result<Option<String>, Failure> {
+            self.0.remove_previous_version()
+        }
+        fn restore_is_disabled_by_policy(&self) -> bool {
+            self.0.restore_is_disabled_by_policy()
+        }
+        fn on_battery(&self) -> bool {
+            self.0.on_battery()
+        }
+        fn free_space(&self) -> Result<u64, Failure> {
+            self.0.free_space()
+        }
+        fn restore_points(&self) -> Result<Vec<RestorePoint>, Failure> {
+            self.0.restore_points()
+        }
+        fn protection_is_on(&self) -> bool {
+            self.0.protection_is_on()
+        }
+        fn turn_on_protection(&self) -> Result<(), Failure> {
+            self.0.turn_on_protection()
+        }
+        fn storage(&self) -> Result<Option<Storage>, Failure> {
+            self.0.storage()
+        }
+        fn limit_storage(&self, percent: u32) -> Result<(), Failure> {
+            self.0.limit_storage(percent)
+        }
+        fn creation_frequency(&self) -> Result<Option<u32>, Failure> {
+            self.0.creation_frequency()
+        }
+        fn set_creation_frequency(&self, value: Option<u32>) -> Result<(), Failure> {
+            self.0.set_creation_frequency(value)
+        }
+        fn remove_restore_point(&self, sequence: u32) -> Result<(), Failure> {
+            self.0.remove_restore_point(sequence)
+        }
+        fn pause(&self, duration: Duration) {
+            self.0.pause(duration);
+        }
+        fn log(&self, level: Level, text: &str) {
+            self.0.log(level, text);
+        }
+        fn event(&self, event: Event, text: &str) {
+            self.0.event(event, text);
+        }
+    }
+    let host = Silent(Fake::new("2026-12-12T12:00:00"));
+    // The same name already exists: it must not be taken for the new one.
+    host.0.foreign("Intune - 2026-12-12 12:00", "2026-12-12T11:00:00");
+    let Outcome::Finished { result, message } = run(&host, &mut Map::default(), &Request::Check) else { panic!() };
+    assert_eq!(result, RunResult::Failed);
+    assert!(message.contains("no new restore point was found"), "{message}");
+}
+
+#[test]
+fn storage_limit() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 10)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    assert_eq!(host.storage.get().unwrap().limit_percent(), 10);
+    assert_eq!(host.logged("storage limited to 10%"), 1);
+    let first = |text: &str| host.log.borrow().iter().position(|(_, line)| line.contains(text)).unwrap();
+    assert!(first("storage limited") < first("Creating restore point"), "there may be no room without it");
+
+    // Someone changed it: corrected by the next maintenance, and never applied twice for nothing.
+    host.storage.set(Some(Storage { used: 0, limit: 200 * GIGABYTE, volume: 200 * GIGABYTE }));
+    check(host.at("2026-12-12T18:15:00"), &mut store);
+    assert_eq!(host.storage.get().unwrap().limit_percent(), 10);
+    check(host.at("2026-12-13T12:00:00"), &mut store);
+    assert_eq!(host.logged("storage limited to 10%"), 2);
+}
+
+#[test]
+fn storage_that_does_not_exist_yet_is_limited_after_the_first_restore_point() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 5)]);
+    host.storage.set(None);
+    assert_eq!(check(&host, &mut Map::default()), RunResult::Created);
+    assert_eq!(host.storage.get().unwrap().limit_percent(), 5);
+}
+
+#[test]
+fn retention_removes_only_what_this_policy_created() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MaxRestorePoints", 3)]);
+    let mut store = Map::default();
+    let foreign = host.foreign("Windows Update", "2026-11-01T10:00:00");
+    for day in 1..=9 {
+        assert_eq!(check(host.at(&format!("2026-12-{day:02}T12:00:00")), &mut store), RunResult::Created);
+    }
+    let expected =
+        ["Windows Update", "Intune - 2026-12-07 12:00", "Intune - 2026-12-08 12:00", "Intune - 2026-12-09 12:00"];
+    assert_eq!(host.names(), expected);
+    assert_eq!(host.points.borrow()[0].sequence, foreign);
+    assert_eq!(state::owned(&store).len(), 3);
+    assert_eq!(host.event_ids().iter().filter(|event| **event == Event::Removed).count(), 6);
+
+    // A lower limit is applied by the next check, not by the next creation.
+    host.set(&[("MaxRestorePoints", 1)]);
+    assert_eq!(check(host.at("2026-12-09T12:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names(), ["Windows Update", "Intune - 2026-12-09 12:00"]);
+}
+
+#[test]
+fn a_reused_sequence_number_is_never_removed() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MaxRestorePoints", 1)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    let sequence = host.points.borrow()[0].sequence;
+    // System Restore was reset: the numbers start again and another program now has ours.
+    host.points.borrow_mut().clear();
+    host.next_sequence.set(sequence);
+    assert_eq!(host.foreign("Driver", "2026-12-02T11:00:00"), sequence);
+    assert_eq!(check(host.at("2026-12-02T12:00:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Driver", "Intune - 2026-12-02 12:00"]);
+}
+
+#[test]
+fn retention_by_age() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("Frequency", 4), ("MaxAgeDays", 40)]);
+    let mut store = Map::default();
+    for (month, expected) in [("2026-12", 1), ("2027-01", 2), ("2027-02", 2), ("2027-03", 2)] {
+        assert_eq!(check(host.at(&format!("{month}-01T12:00:00")), &mut store), RunResult::Created);
+        assert_eq!(host.names().len(), expected, "{month}");
+    }
+    assert_eq!(host.logged("older than 40 days"), 2);
+}
+
+#[test]
+fn a_problem_with_old_restore_points_does_not_hide_the_new_one() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MaxRestorePoints", 1)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    host.removal_error.set(true);
+    assert_eq!(check(host.at("2026-12-02T12:00:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names().len(), 2);
+    assert_eq!(state::owned(&store).len(), 2, "still ours, to be removed later");
+    host.removal_error.set(false);
+    check(host.at("2026-12-02T18:15:00"), &mut store);
+    assert_eq!(host.names(), ["Intune - 2026-12-02 12:00"]);
+}
+
+#[test]
+fn restore_points_of_version_1_are_adopted() {
+    let host = Fake::new("2026-12-10T12:00:00").with(&[("MaxRestorePoints", 2)]);
+    let mut store = Map::default();
+    let first = host.foreign("Intune - 2026-12-08 12:00", "2026-12-08T12:00:05");
+    let second = host.foreign("Intune - 2026-12-09 12:00", "2026-12-09T12:00:05");
+    let other = host.foreign("Another program", "2026-12-09T15:00:00");
+    // 7 no longer exists. The other program's number is there by accident, and is too new to be ours.
+    let sequences = ["7", &first.to_string(), &second.to_string(), &other.to_string()].map(str::to_owned);
+    store.set_list(state::V1_OWNED_SEQUENCES, &sequences).unwrap();
+    store.set_text(state::LAST_CREATED_TIME, "2026-12-09T12:00:05.0000000-03:00").unwrap();
+    store.set_text(state::LAST_SATISFIED, "2026-12-09T12:00:01.0000000-03:00").unwrap();
+    store.set_number("AppliedMaxStoragePercent", 10).unwrap();
+    assert_eq!(check(host.at("2026-12-10T10:00:00"), &mut store), RunResult::NotDue);
+    assert_eq!(state::owned(&store).len(), 2);
+    assert!(state::V1_LEFTOVERS.iter().all(|name| !store.values.contains_key(*name)));
+    assert_eq!(check(host.at("2026-12-10T12:00:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Intune - 2026-12-09 12:00", "Another program", "Intune - 2026-12-10 12:00"]);
+}
+
+#[test]
+fn conditions_are_reported_once() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("Enabled", 0)]);
+    let mut store = Map::default();
+    assert_eq!(check(&host, &mut store), RunResult::NotEnabled);
+    assert_eq!(check(&host, &mut store), RunResult::NotEnabled);
+    assert_eq!(store.text(state::HEALTH).as_deref(), Some("Off"));
+    assert_eq!(host.logged("is not enabled"), 1);
+    assert!(host.event_ids().is_empty());
+
+    host.set(&[("Enabled", 1)]);
+    host.disabled_by_policy.set(true);
+    assert_eq!(check(&host, &mut store), RunResult::DisabledByWindowsPolicy);
+    assert_eq!(check(&host, &mut store), RunResult::DisabledByWindowsPolicy);
+    *host.device.borrow_mut() = device(false);
+    assert_eq!(check(&host, &mut store), RunResult::NotSupported);
+    assert_eq!(check(&host, &mut store), RunResult::NotSupported);
+    assert_eq!(host.event_ids(), [Event::NotAvailable; 2]);
+    assert!(host.names().is_empty());
+}
+
+#[test]
+fn a_condition_that_ends_does_not_stay_in_the_report() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    check(&host, &mut store);
+    host.set(&[("Enabled", 0)]);
+    check(host.at("2026-12-12T12:15:00"), &mut store);
+    host.set(&[("Enabled", 1)]);
+    assert_eq!(check(host.at("2026-12-12T12:30:00"), &mut store), RunResult::NotDue);
+    assert_eq!(store.text(state::LAST_RESULT).as_deref(), Some("NotDue"));
+    assert_eq!(store.text(state::HEALTH).as_deref(), Some("Healthy"));
+    assert_eq!(host.names().len(), 1);
+}
+
+#[test]
+fn created_by_hand() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("Enabled", 0), ("SkipOnBattery", 1)]);
+    let mut store = Map::default();
+    host.battery.set(true);
+    let create = |name: Option<&str>, store: &mut Map| match run(
+        &host,
+        store,
+        &Request::Create { name: name.map(str::to_owned) },
+    ) {
+        Outcome::Finished { result, .. } => result,
+        Outcome::WaitUntil(_) => panic!("a person is waiting for this"),
+    };
+    assert_eq!(create(None, &mut store), RunResult::Created);
+    assert_eq!(create(Some("Before driver {DATE}"), &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Intune - 2026-12-12 12:00", "Before driver 2026-12-12"]);
+    *host.creation_error.borrow_mut() = Some("VSS error".into());
+    assert_eq!(create(None, &mut store), RunResult::Failed);
+    assert_eq!(store.number(state::CONSECUTIVE_FAILURES), None, "the schedule is not affected");
+    host.disabled_by_policy.set(true);
+    assert_eq!(create(None, &mut store), RunResult::DisabledByWindowsPolicy);
+}
+
+#[test]
+fn invalid_values_are_logged_once_per_change() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("Frequency", 9)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    check(host.at("2026-12-12T12:15:00"), &mut store);
+    assert_eq!(host.logged("Frequency=\"9\" is outside 1-5"), 1);
+    assert_eq!(host.logged("Policy read: enabled, every day at 12:00."), 1);
+    host.set(&[("Frequency", 3)]);
+    check(host.at("2026-12-12T12:30:00"), &mut store);
+    assert_eq!(host.logged("Policy read: enabled, every Monday at 12:00."), 1);
+}
+
+#[test]
+fn version_1_is_removed_whenever_it_comes_back() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    let mut store = Map::default();
+    *host.previous_version.borrow_mut() = Some("scheduled task".into());
+    check(&host, &mut store);
+    assert_eq!(host.event_ids(), [Event::PreviousVersionRemoved, Event::Created]);
+    check(host.at("2026-12-12T12:15:00"), &mut store);
+    assert_eq!(host.logged("Version 1 was found and removed (scheduled task)"), 1);
+}
+
+#[test]
+fn problems_with_wmi_or_the_registry_are_reported() {
+    let host = Fake::new("2026-12-12T12:00:00").with(&[("SkipIfRecentMinutes", 60)]);
+    let mut store = Map::default();
+    host.enumeration_error.set(true);
+    assert_eq!(check(&host, &mut store), RunResult::Failed);
+    assert!(store.text(state::LAST_MESSAGE).unwrap().contains("WMI is broken"));
+    assert_eq!(host.frequency.get(), None);
+
+    store.read_only = true;
+    assert_eq!(check(&host, &mut store), RunResult::Error);
+    assert_eq!(host.logged("Unexpected error: access denied"), 1);
+}
+
+/// Two years of a laptop that is turned off at random, fails at random and has other programs creating restore points.
+#[test]
+fn long_simulation() {
+    let mut seed = 20_261_224u64;
+    let mut random = |limit: u64| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % limit
+    };
+    let host = Fake::new("2026-01-01T00:00:00").with(&[
+        ("MaxRestorePoints", 5),
+        ("MaxAgeDays", 30),
+        ("SkipOnBattery", 1),
+        ("RandomDelayMinutes", 90),
+        ("EnsureSystemProtection", 1),
+        ("MaxStoragePercent", 8),
+    ]);
+    let mut store = Map::default();
+    let start = host.now.get();
+    let mut now = start;
+    let mut foreign = 0;
+    let mut created_days = std::collections::BTreeMap::<i64, u32>::new();
+    let mut on_days = std::collections::BTreeSet::new();
+    let delay = i64::from(schedule::device_delay(&host.device().id, 90)) * TICKS_PER_MINUTE;
+    while now.0 < start.0 + 730 * TICKS_PER_DAY {
+        now = now.add_minutes(15);
+        if random(60) == 0 {
+            now = now.add_minutes(random(3000) as i64); // off for up to two days
+            host.session_start.set(Some(now.add_minutes(-1)));
+        }
+        host.now.set(now);
+        host.battery.set(random(3) == 0);
+        *host.creation_error.borrow_mut() = (random(8) == 0).then(|| "random failure".to_owned());
+        if random(400) == 0 {
+            foreign += 1;
+            host.foreign(&format!("Program {foreign}"), "2026-01-01T00:00:00");
+            host.points.borrow_mut().last_mut().unwrap().created = Some(now);
+        }
+        if random(1000) == 0 {
+            host.protection.set(false);
+        }
+        let day = |utc: Utc| host.zone.to_local(utc).as_ticks().div_euclid(TICKS_PER_DAY);
+        // Daily at 12:00 plus the delay of this device: the scheduled time that must have been met by now.
+        let slot = |utc: Utc| {
+            let days = (host.zone.to_local(utc).as_ticks() - delay - TICKS_PER_DAY / 2).div_euclid(TICKS_PER_DAY);
+            days * TICKS_PER_DAY + TICKS_PER_DAY / 2
+        };
+        for _ in 0..3 {
+            let last = state::time(&store, state::LAST_SATISFIED, &host.zone);
+            let is_met = last.is_some_and(|last| host.zone.to_local(last).as_ticks() >= slot(host.now.get()));
+            match run(&host, &mut store, &Request::Check) {
+                Outcome::WaitUntil(until) => {
+                    assert!(until > host.now.get() && until <= host.now.get().add_minutes(TASK_MINUTES));
+                    host.now.set(until);
+                }
+                Outcome::Finished { result, message } => {
+                    assert_ne!(result, RunResult::Error, "{message}");
+                    assert_eq!(
+                        result == RunResult::NotDue,
+                        is_met,
+                        "{result} at {}",
+                        host.zone.to_local(host.now.get())
+                    );
+                    if result == RunResult::Created {
+                        *created_days.entry(day(host.now.get())).or_default() += 1;
+                    }
+                    break;
+                }
+            }
+        }
+        on_days.insert(day(now));
+        assert_eq!(host.frequency.get(), None);
+        let owned = state::owned(&store);
+        assert!(owned.len() <= 5, "{}", owned.len());
+        let points = host.points.borrow();
+        assert!(owned.iter().all(|mine| points.iter().any(|point| mine.matches(point))));
+        assert_eq!(points.iter().filter(|point| point.description.starts_with("Program")).count(), foreign);
+        assert_eq!(points.len(), foreign + owned.len());
+    }
+    // Never more than two on the same day (one late from the day before and the one of the day).
+    assert!(created_days.values().all(|count| *count <= 2), "{created_days:?}");
+    assert!(created_days.len() > on_days.len() * 7 / 10, "{} of {}", created_days.len(), on_days.len());
+}

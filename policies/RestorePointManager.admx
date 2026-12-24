@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  RestorePointManager.admx
-  https://github.com/sesantanajr/Intune-RestorePointManager
-  Self-contained: no dependency on Windows.admx or any other namespace (required by the Intune ADMX import).
-  Machine policies only. Every value is written under HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager,
-  a location the Intune ADMX import accepts (SOFTWARE\Policies\Microsoft\* and SOFTWARE\Microsoft\* are blocked).
+  Restore Point Manager 2.0 - https://github.com/sesantanajr/Intune-RestorePointManager
+
+  Self-contained: it needs no other ADMX file, which the Intune import requires.
+  Every value goes to HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager, a location that the Intune import accepts.
+
+  The namespace, the policy names and the element ids are part of the settings already saved in Intune and in GPOs.
+  Never change them; tests/admx.rs checks that.
 -->
-<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="2.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
     <target prefix="j365rp" namespace="Jornada365.Policies.RestorePointManager" />
   </policyNamespaces>
-  <resources minRequiredRevision="1.0" />
+  <resources minRequiredRevision="2.0" />
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_RestorePointManager_1_0" displayName="$(string.SUPPORTED_RestorePointManager_1_0)" />
+      <definition name="SUPPORTED_RestorePointManager_2_0" displayName="$(string.SUPPORTED_RestorePointManager_2_0)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -69,6 +72,20 @@
         </boolean>
       </elements>
     </policy>
+    <policy name="RandomDelay" class="Machine" displayName="$(string.RandomDelay)" explainText="$(string.RandomDelay_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.RandomDelay)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_2_0" />
+      <elements>
+        <decimal id="RandomDelayMinutes" valueName="RandomDelayMinutes" required="true" minValue="0" maxValue="720" />
+      </elements>
+    </policy>
+    <policy name="OnDemandRestorePoint" class="Machine" displayName="$(string.OnDemandRestorePoint)" explainText="$(string.OnDemandRestorePoint_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.OnDemandRestorePoint)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_2_0" />
+      <elements>
+        <text id="OnDemandId" valueName="OnDemandId" required="true" maxLength="64" />
+      </elements>
+    </policy>
     <policy name="SystemProtection" class="Machine" displayName="$(string.SystemProtection)" explainText="$(string.SystemProtection_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" valueName="EnsureSystemProtection" presentation="$(presentation.SystemProtection)">
       <parentCategory ref="Cat_RestorePointManager" />
       <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
@@ -78,11 +95,25 @@
         <decimal id="MaxStoragePercent" valueName="MaxStoragePercent" required="true" minValue="0" maxValue="100" />
       </elements>
     </policy>
+    <policy name="MinimumFreeSpace" class="Machine" displayName="$(string.MinimumFreeSpace)" explainText="$(string.MinimumFreeSpace_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.MinimumFreeSpace)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_2_0" />
+      <elements>
+        <decimal id="MinFreeSpaceGB" valueName="MinFreeSpaceGB" required="true" minValue="0" maxValue="500" />
+      </elements>
+    </policy>
     <policy name="Retention" class="Machine" displayName="$(string.Retention)" explainText="$(string.Retention_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.Retention)">
       <parentCategory ref="Cat_RestorePointManager" />
       <supportedOn ref="SUPPORTED_RestorePointManager_1_0" />
       <elements>
         <decimal id="MaxRestorePoints" valueName="MaxRestorePoints" required="true" minValue="0" maxValue="64" />
+      </elements>
+    </policy>
+    <policy name="RetentionAge" class="Machine" displayName="$(string.RetentionAge)" explainText="$(string.RetentionAge_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.RetentionAge)">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_2_0" />
+      <elements>
+        <decimal id="MaxAgeDays" valueName="MaxAgeDays" required="true" minValue="0" maxValue="365" />
       </elements>
     </policy>
     <policy name="Conditions" class="Machine" displayName="$(string.Conditions)" explainText="$(string.Conditions_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" presentation="$(presentation.Conditions)">
@@ -95,6 +126,12 @@
         </boolean>
         <decimal id="SkipIfRecentMinutes" valueName="SkipIfRecentMinutes" required="true" minValue="0" maxValue="10080" />
       </elements>
+    </policy>
+    <policy name="DetailedLog" class="Machine" displayName="$(string.DetailedLog)" explainText="$(string.DetailedLog_Help)" key="SOFTWARE\Policies\Jornada365\RestorePointManager" valueName="VerboseLog">
+      <parentCategory ref="Cat_RestorePointManager" />
+      <supportedOn ref="SUPPORTED_RestorePointManager_2_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
     </policy>
   </policies>
 </policyDefinitions>
