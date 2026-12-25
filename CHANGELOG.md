@@ -8,6 +8,8 @@ The engine is now a native Windows program written in Rust, with real installers
 
 **Update every device that has version 1.0.** This version closes a security hole in how 1.0 was installed, and fixes a bug that made 1.0 create a restore point every 15 minutes. Read [how to upgrade from 1.0](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Upgrade-and-Uninstall#from-version-10) first.
 
+Em português: [o que é](https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/README.pt-BR.md) e [como atualizar a partir da 1.0](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Atualizacao-e-Desinstalacao#a-partir-da-versão-10).
+
 | Download | For |
 | --- | --- |
 | [RestorePointManager-x64.intunewin](https://github.com/sesantanajr/Intune-RestorePointManager/releases/download/v2.0.0/RestorePointManager-x64.intunewin) · [RestorePointManager-arm64.intunewin](https://github.com/sesantanajr/Intune-RestorePointManager/releases/download/v2.0.0/RestorePointManager-arm64.intunewin) | Intune, as a Win32 app (recommended) |

@@ -161,10 +161,11 @@ function Measure-Program {
     '      {0:n0} ms, {1:n0} ms of processor, {2:n0} MB of memory' -f ($runs.Time | Sort-Object)[$middle], ($runs.Processor | Sort-Object)[$middle], ($runs.Memory | Sort-Object)[$middle]
 }
 
+<# In % of the drive; 100 also when there is no limit. #>
 function Get-StorageLimit {
     $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$env:SystemDrive'"
     $storage = Get-CimInstance Win32_ShadowStorage | Where-Object { $_.Volume.DeviceID -eq $volume.DeviceID }
-    if ($storage) { [math]::Round($storage.MaxSpace * 100 / $volume.Capacity) }
+    if ($storage) { [math]::Min(100, [math]::Round($storage.MaxSpace * 100 / $volume.Capacity)) }
 }
 
 $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -605,7 +606,10 @@ if ($isClient) {
         Set-Policy @{ MaxRestorePoints = 1; MaxStoragePercent = 5 }
         Invoke-Engine
         Assert-Equal (Get-RestorePointText) $points 'Restore points'
-        Assert-Equal (Get-StorageLimit) 9 'Storage limit with the old policy (%)'
+        # Windows removes the limit when someone asks for a restore.
+        $limit = Get-StorageLimit
+        Write-Result "      storage limit after that: $limit%"
+        Assert ($limit -ge 9) "The storage limit was lowered to $limit%."
         Assert ((Get-Value $stateKey 'KeepAllChecks') -ge 38) 'The engine did not notice it.'
         # The last of the 40 checks: Intune had enough time to send another policy, so this is the current one.
         Set-ItemProperty $stateKey KeepAllChecks 1

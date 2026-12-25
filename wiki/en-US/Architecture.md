@@ -43,7 +43,7 @@ This list can miss some restore points: the device was turned off during a creat
 
 It cannot recognize the ones from `create --name`, the ones whose name [does not have the hour and the minutes](Restore-Point-Name#keep-the-time-in-the-name), and the ones that would get another name or type today, because the policy, the name of the device or its time zone changed since then. When the list misses one of these, it stays on the device, but does not count for the maximum number and age.
 
-After someone goes back to a restore point, the policy in the registry can be old too. When the engine notices this, it deletes nothing in the next 40 checks, which are about 10 hours of use, so that Intune can send the current policy first. During this time it can raise the disk limit but does not lower it, because with less space Windows deletes the oldest restore points. The same happens when a new installation finds older restore points.
+After someone goes back to a restore point, the policy in the registry can be old too. When the engine notices this, it deletes nothing in the next 40 checks, which are about 10 hours of use, so that Intune can send the current policy first. During this time it can raise the disk limit but does not lower it, because with less space Windows deletes the oldest restore points. Windows itself removes this limit when someone asks it to go back, so `diagnose` can show *no limit* in these hours. The same happens when a new installation finds older restore points.
 
 When it replaces version 1.0, it recognizes the restore points of that version in the same way, by their names. It does not use the list of version 1.0, which only has sequence numbers.
 

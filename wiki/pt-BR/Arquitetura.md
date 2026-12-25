@@ -43,7 +43,7 @@ Essa lista pode ficar sem alguns pontos: o dispositivo foi desligado durante uma
 
 Ele não consegue reconhecer os do `create --name`, os que [não têm a hora e os minutos no nome](Nome-do-Ponto-de-Restauracao#mantenha-a-hora-no-nome) e os que hoje teriam outro nome ou outro tipo, porque a política, o nome do dispositivo ou o fuso horário mudou desde então. Quando um desses falta na lista, ele fica no dispositivo, mas não conta para a quantidade nem para a idade máximas.
 
-Depois que alguém volta para um ponto, a política no registro também pode ser antiga. Quando o motor percebe isso, ele não apaga nada nas próximas 40 verificações, que são cerca de 10 horas de uso, para que o Intune possa enviar antes a política atual. Nesse tempo ele pode aumentar o limite de disco, mas não o diminui, porque com menos espaço o Windows apaga os pontos mais antigos. O mesmo acontece quando uma instalação nova encontra pontos mais antigos.
+Depois que alguém volta para um ponto, a política no registro também pode ser antiga. Quando o motor percebe isso, ele não apaga nada nas próximas 40 verificações, que são cerca de 10 horas de uso, para que o Intune possa enviar antes a política atual. Nesse tempo ele pode aumentar o limite de disco, mas não o diminui, porque com menos espaço o Windows apaga os pontos mais antigos. O próprio Windows tira esse limite quando alguém pede para voltar, então o `diagnose` pode mostrar *no limit* nessas horas. O mesmo acontece quando uma instalação nova encontra pontos mais antigos.
 
 Quando substitui a versão 1.0, ele reconhece os pontos dela da mesma forma, pelo nome. Ele não usa a lista da versão 1.0, que só tem números de sequência.
 
