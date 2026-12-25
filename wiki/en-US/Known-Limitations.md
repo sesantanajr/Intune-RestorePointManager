@@ -19,7 +19,7 @@ For every change, [GitHub Actions](https://github.com/sesantanajr/Intune-Restore
 
 The schedule, the names, the back-off and the reading of the policies also have unit tests, which do not depend on Windows.
 
-**What the tests do not cover:** Windows 11 on an x64 processor (GitHub has no such device, so the x64 program creates its restore points on the ARM64 one), Windows 10, Fast Startup, a whole system restore with its restart, the upload to a real Intune tenant, and Group Policy. Always start with a pilot group.
+**What the tests do not cover:** Windows 11 on an x64 processor (GitHub has no such device, so the x64 program creates its restore points on the ARM64 one), Windows 10, Fast Startup (only its detection was checked by hand, on a Windows 11 x64 device), a whole system restore with its restart, the upload to a real Intune tenant, and Group Policy. Always start with a pilot group.
 
 If the Intune admin center does not accept the `.intunewin` file, make your own from the MSI with the [Microsoft Win32 Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool), and please [open an issue](https://github.com/sesantanajr/Intune-RestorePointManager/issues). The portal may also warn that the package was made with an older version of the tool. This has no effect.
 

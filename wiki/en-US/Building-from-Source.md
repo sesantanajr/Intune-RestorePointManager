@@ -28,7 +28,7 @@ The program is `target\release\RestorePointManager.exe`. `status`, `diagnose` an
 
 ## Packages
 
-You also need [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) and the [.NET SDK](https://dotnet.microsoft.com/download), which gets WiX.
+You also need [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows) and the [.NET SDK](https://dotnet.microsoft.com/download), which gets WiX.
 
 ```powershell
 rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc

@@ -19,7 +19,7 @@ A cada mudança, o [GitHub Actions](https://github.com/sesantanajr/Intune-Restor
 
 O agendamento, os nomes, as novas tentativas e a leitura das políticas também têm testes de unidade, que não dependem do Windows.
 
-**O que os testes não cobrem:** o Windows 11 em um processador x64 (o GitHub não tem um dispositivo assim, então o programa x64 cria os pontos dele no dispositivo ARM64), o Windows 10, a Inicialização Rápida, uma restauração completa do sistema com o reinício, o upload para um tenant real do Intune e a Política de Grupo. Comece sempre com um grupo piloto.
+**O que os testes não cobrem:** o Windows 11 em um processador x64 (o GitHub não tem um dispositivo assim, então o programa x64 cria os pontos dele no dispositivo ARM64), o Windows 10, a Inicialização Rápida (só a detecção foi conferida à mão, em um Windows 11 x64), uma restauração completa do sistema com o reinício, o upload para um tenant real do Intune e a Política de Grupo. Comece sempre com um grupo piloto.
 
 Se o centro de administração do Intune não aceitar o arquivo `.intunewin`, gere o seu a partir do MSI com a [Microsoft Win32 Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool) e, por favor, [abra uma issue](https://github.com/sesantanajr/Intune-RestorePointManager/issues). O portal também pode avisar que o pacote foi feito com uma versão antiga da ferramenta. Isso não tem efeito.
 

@@ -47,7 +47,7 @@ The engine is now a native Windows program written in Rust, with real installers
 
 - **A restore point every 15 minutes.** Windows shows a new restore point only a second or two after it creates it. Version 1.0 looked for it once, too early. On the Windows 11 25H2 device of our tests it always reported a failure and created another restore point in the next check. Version 2.0 waits until Windows shows it. It also takes over the restore points that 1.0 left behind, so your limits apply to them.
 - Retention could delete a restore point of another program, because it only compared sequence numbers, which Windows can reuse.
-- `SystemRestorePointCreationFrequency` stayed at 0 when the device was turned off while a restore point was being created. The next run now puts the original value back.
+- `SystemRestorePointCreationFrequency`, the 24-hour limit of Windows, stayed at 0 when the device was turned off while a restore point was being created, and after someone went back to a restore point of version 1.0. The next run now puts the original value back.
 - *Do not create on battery power* missed some battery states.
 - *Skip if a restore point was created in the last N minutes* skipped forever when a restore point had a date in the future.
 - `LastResult` lost the last real result at the next check, and invalid policy values filled the log at every check.
