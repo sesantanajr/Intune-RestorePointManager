@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [2.0.0] - 2026-12-24
+## [2.0.0] - 2026-12-25
 
 The engine is now a native Windows program written in Rust, with real installers for x64 and ARM64 devices. Profiles and GPOs made with version 1.0 keep working as they are, and there are five new policies.
 
@@ -45,7 +45,7 @@ The engine is now a native Windows program written in Rust, with real installers
 
 ### Fixed
 
-- **A restore point every 15 minutes.** Windows shows a new restore point only a second or two after it creates it. Version 1.0 looked for it once, too early. On the Windows 11 25H2 device of our tests it always reported a failure and created another restore point in the next check. Version 2.0 waits until Windows shows it. It also takes over the restore points that 1.0 left behind, so your limits apply to them.
+- **A restore point every 15 minutes.** Windows shows a new restore point only a second or two after it creates it. Version 1.0 looked for it once, too early. On the Windows 11 25H2 device of our tests it always reported a failure and created another restore point in the next check. Version 2.0 waits until Windows shows it. It also recognizes the restore points that 1.0 left behind, by their names, so your limits apply to them.
 - Retention could delete a restore point of another program, because it only compared sequence numbers, which Windows can reuse.
 - `SystemRestorePointCreationFrequency`, the 24-hour limit of Windows, stayed at 0 when the device was turned off while a restore point was being created, and after someone went back to a restore point of version 1.0. Now the next run puts the original value back, and the first run of version 2.0 removes a 0 that version 1.0 left behind.
 - *Do not create on battery power* missed some battery states.

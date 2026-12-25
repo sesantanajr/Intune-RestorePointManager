@@ -32,20 +32,20 @@ Um serviço ficaria na memória o dia inteiro para trabalhar por alguns segundos
 4. **É um bom momento?** Ele espera 5 minutos depois que o Windows inicia, o Windows Installer, a tomada e o espaço livre, e espera mais a cada falha.
 5. **Já existe um?** Se o ponto dele para este horário já existir, ele só o coloca na lista. Se a política pedir, um ponto recente de qualquer origem também conta.
 6. **Criar.** Ele liga a Proteção do Sistema e define o limite de disco, quando a política pede, e chama a API da Restauração do Sistema do Windows (`SRSetRestorePointW`).
-7. **Conferir.** O Windows pode responder *sucesso* sem criar nada, e só mostra um ponto novo um ou dois segundos depois. O motor o procura por até um minuto, e só então informa `Created`, ou uma falha.
+7. **Conferir.** O Windows pode responder *sucesso* sem criar nada, e só mostra um ponto novo um ou dois segundos depois. O motor o procura por até 5 minutos, e só então informa `Created`, ou uma falha.
 8. **Apagar os antigos**, mas só os dele.
 
 ## Quais pontos são dele
 
 Depois de cada criação, o motor anota o número de sequência, o horário e o nome do ponto. Ele só apaga um ponto quando os três são iguais. O número sozinho não basta, porque o Windows pode recomeçar a contagem. E se um ponto de outro programa tiver o mesmo número, os dois ficam, porque o Windows apaga pelo número.
 
-Essa lista pode ficar sem alguns pontos: o dispositivo foi desligado durante uma criação, o Windows demorou para mostrar o ponto novo, o aplicativo foi instalado de novo, ou alguém voltou para um ponto, o que também faz o registro voltar no tempo. Por isso, antes de cada criação, o motor procura pontos que tenham o tipo da política e exatamente o nome que ela dá para o momento em que foram criados. Ele os coloca na lista e, se um deles for o que está previsto, não cria outro.
+Essa lista pode ficar sem alguns pontos: o dispositivo foi desligado durante uma criação, o Windows demorou para mostrar o ponto novo, o aplicativo foi instalado de novo, ou alguém voltou para um ponto, o que também faz o registro voltar no tempo. Por isso, antes de criar ou apagar um ponto, o motor procura outros que tenham o tipo da política e exatamente o nome que ela dá para o momento em que foram criados. Ele os coloca na lista e, se um deles for o que está previsto, não cria outro.
 
-Ele não consegue reconhecer os do `create --name`, os criados com outro modelo de nome ou outro tipo e os que [não têm a hora no nome](Nome-do-Ponto-de-Restauracao#mantenha-a-hora-no-nome). Quando um desses falta na lista, ele fica no dispositivo, mas não conta para a quantidade nem para a idade máximas.
+Ele não consegue reconhecer os do `create --name`, os que [não têm a hora e os minutos no nome](Nome-do-Ponto-de-Restauracao#mantenha-a-hora-no-nome) e os que hoje teriam outro nome ou outro tipo, porque a política, o nome do dispositivo ou o fuso horário mudou desde então. Quando um desses falta na lista, ele fica no dispositivo, mas não conta para a quantidade nem para a idade máximas.
 
-Depois que alguém volta para um ponto, a política no registro também pode ser antiga. Quando o motor percebe isso, ele não apaga nada por 6 horas, para que o Intune possa enviar antes a política atual.
+Depois que alguém volta para um ponto, a política no registro também pode ser antiga. Quando o motor percebe isso, ele não apaga nada nas próximas 24 verificações, que são 6 horas de uso, para que o Intune possa enviar antes a política atual. O mesmo acontece quando uma instalação nova encontra pontos mais antigos.
 
-Quando substitui a versão 1.0, ele assume os pontos dela da mesma forma, e também os que estão na lista dela.
+Quando substitui a versão 1.0, ele reconhece os pontos dela da mesma forma, pelo nome. Ele não usa a lista da versão 1.0, que só tem números de sequência.
 
 ## O limite de 24 horas
 

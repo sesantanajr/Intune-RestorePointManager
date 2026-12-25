@@ -82,6 +82,7 @@ Creates one more restore point, outside the schedule, on every device that recei
 1. Type an identifier, for example `CHG-1042`, and save the profile.
 2. Each device creates the restore point at its next check, up to 15 minutes after the policy arrives, and adds the identifier to the name: `Intune - 2026-12-24 15:10 [CHG-1042]`.
 3. The device remembers the identifier, so it does this once. For another restore point, type another identifier.
+4. When the change is over, set the policy to *Not configured*. Otherwise each new device creates this restore point too.
 
 It ignores the battery condition and recent restore points, but it waits for the minimum free space. *Turn on scheduled restore points* must be enabled.
 

@@ -29,8 +29,8 @@ pub const LAST_ATTEMPT: &str = "LastAttempt";
 pub const CONSECUTIVE_FAILURES: &str = "ConsecutiveFailures";
 pub const LAST_FAILURE: &str = "LastFailure";
 pub const LAST_MAINTENANCE: &str = "LastMaintenance";
-/// Until then the limits of the policy delete nothing. Written after someone went back to a restore point.
-pub const KEEP_ALL_UNTIL: &str = "KeepAllUntil";
+/// How many more checks delete nothing. Written after someone went back to a restore point.
+pub const KEEP_ALL_CHECKS: &str = "KeepAllChecks";
 pub const POLICY_FINGERPRINT: &str = "PolicyFingerprint";
 pub const OWNED_RESTORE_POINTS: &str = "OwnedRestorePoints";
 /// Original `SystemRestorePointCreationFrequency` while a restore point is being created.
@@ -38,11 +38,10 @@ pub const SAVED_FREQUENCY: &str = "SavedCreationFrequency";
 pub const INSTALLED_VERSION: &str = "InstalledVersion";
 pub const INSTALLED_AT: &str = "InstalledAt";
 
-/// Values that only version 1.0 used.
-pub const V1_OWNED_SEQUENCES: &str = "OwnedSequences";
-/// Written by its install script, so it is there even when the engine never created anything.
+/// Written by the install script of version 1.0.
 pub const V1_INSTALLED: &str = "InstalledEngineSha256";
-pub const V1_LEFTOVERS: [&str; 3] = [V1_OWNED_SEQUENCES, "AppliedMaxStoragePercent", V1_INSTALLED];
+/// Values that only version 1.0 used. The one that says that it was here is removed last.
+pub const V1_LEFTOVERS: [&str; 3] = ["AppliedMaxStoragePercent", "OwnedSequences", V1_INSTALLED];
 
 /// A set of named values. The registry in production, a map in the tests.
 pub trait Store {

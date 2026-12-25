@@ -34,6 +34,7 @@ $sourceKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\Resto
 $restoreKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
 $task = @{ TaskPath = '\Jornada365\'; TaskName = 'Restore Point Manager' }
 $started = Get-Date
+$quietTime = $started.AddHours(-2).ToString('HH:mm') # No restore point is due by itself during the tests.
 $failed = 0
 $savedLog = ''
 $report = [Collections.Generic.List[string]]::new()
@@ -211,7 +212,7 @@ if (-not $isClient) {
 
 if ($PreviousVersion) {
     Test 'version 1 is installed and used' {
-        Set-Policy @{ Enabled = 1; EnsureSystemProtection = 1; MaxStoragePercent = 5; NameTemplate = 'V1 {DATE} {TIME}'; TimeFormat = 'HH:mm:ss' }
+        Set-Policy @{ Enabled = 1; TimeOfDay = $quietTime; EnsureSystemProtection = 1; MaxStoragePercent = 5; NameTemplate = 'V1 {DATE} {TIME}'; TimeFormat = 'HH:mm:ss' }
         powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PreviousVersion | Out-Host
         Assert-Equal $LASTEXITCODE 0 'Exit code of the version 1 installer'
         Assert (Test-Path "$env:ProgramData\Jornada365\RestorePointManager") 'Version 1 has no files.'
@@ -233,7 +234,7 @@ if ($PreviousVersion) {
 }
 
 Test 'installation' {
-    Set-Policy @{ Enabled = 1; EnsureSystemProtection = 1; MaxStoragePercent = 6; TimeFormat = 'HH:mm:ss' }
+    Set-Policy @{ Enabled = 1; TimeOfDay = $quietTime; EnsureSystemProtection = 1; MaxStoragePercent = 6; TimeFormat = 'HH:mm:ss' }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Msi "/i `"$msi`" $allowServer"
     Write-Result ('      installed in {0:n1} s' -f $watch.Elapsed.TotalSeconds)
@@ -359,6 +360,8 @@ else {
         powershell.exe -NoProfile -Command "Checkpoint-Computer -Description 'Someone else' -RestorePointType APPLICATION_INSTALL" | Out-Host
         Remove-ItemProperty $restoreKey SystemRestorePointCreationFrequency
         Set-Policy @{ MaxRestorePoints = 2 }
+        # After version 1 the registry is new, so the limits wait for 24 checks.
+        Remove-ItemProperty $stateKey KeepAllChecks -ErrorAction Ignore
         foreach ($name in 'Middle', 'Newest') {
             & $exe create --name $name | Out-Host
             Assert-Equal $LASTEXITCODE 0 'Exit code'
@@ -423,6 +426,10 @@ else {
         Assert-Equal (@(Get-Value $stateKey 'OwnedRestorePoints') -join '; ') ($owned -join '; ') 'Our restore points'
         Assert-Equal (Get-Value $stateKey 'LastCreatedName') $newest 'LastCreatedName'
         Assert ($null -eq (Get-Value $restoreKey 'SystemRestorePointCreationFrequency')) 'The 24-hour limit was not restored.'
+
+        Set-Policy @{ OnDemandId = 'CHG-1044' }
+        Invoke-Engine
+        Assert ((Get-Value $stateKey 'LastCreatedName') -like 'Teste * ?CHG-1044?') "Last restore point: $(Get-Value $stateKey 'LastCreatedName')"
     }
     Test 'the Windows policy that turns System Restore off is respected' {
         $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore'
@@ -511,7 +518,7 @@ if ($NextPackages) {
         Assert (Test-Path $exe) 'The program is missing.'
         Assert (Get-ScheduledTask @task) 'The task is missing.'
         Assert-Equal (Get-Value $stateKey 'LastCreatedName') $before 'The saved state was lost: LastCreatedName'
-        Set-Policy @{ Frequency = $null; TimeOfDay = $null }
+        Set-Policy @{ Frequency = $null; TimeOfDay = $quietTime }
     }
     Test 'an older version does not replace a newer one' {
         Invoke-Msi "/i `"$msi`" $allowServer" 1603
@@ -552,10 +559,12 @@ if ($isClient) {
     Test 'a new installation finds the restore points of the one before' {
         Wait-Until { Get-Value $stateKey 'LastRun' } 60 'the first run'
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the first run to finish'
-        Assert-Equal (Get-Value $stateKey 'LastResult') 'Created' "Result ($(Get-Value $stateKey 'LastMessage'))"
+        # One from the schedule, one from `create` and one on demand, which is still in the policy and is not repeated.
         $ours = @(Get-RestorePoint | Where-Object Description -Like 'Teste *')
         Assert-Equal $ours.Count 3 "Restore points with our name ($(Get-RestorePointText))"
         Assert-Equal @(Get-Value $stateKey 'OwnedRestorePoints').Count 3 'Our restore points'
+        Assert-Equal (Get-Value $stateKey 'LastOnDemandId') 'CHG-1044' 'LastOnDemandId'
+        Assert-Equal (Get-Value $stateKey 'LastCreatedName') $ours[-1].Description 'LastCreatedName'
     }
     if ($architecture -eq 'arm64') {
         Test 'the x64 package is refused on ARM64' {
@@ -575,6 +584,25 @@ if ($isClient) {
         }
     }
     Test 'uninstallation after the install script leaves nothing behind' $uninstallation
+    Test 'an old policy deletes nothing after Windows goes back to a restore point' {
+        Invoke-Msi "/i `"$msi`""
+        Invoke-Engine
+        Remove-ItemProperty $stateKey KeepAllChecks -ErrorAction Ignore
+        $before = @(Get-RestorePoint)
+        $target = @($before | Where-Object Description -Like 'Teste *')[0].SequenceNumber
+        # Windows creates a restore point now and goes back when it starts the next time, which this device never does.
+        $result = Invoke-CimMethod -Namespace root/default -ClassName SystemRestore -MethodName Restore -Arguments @{ SequenceNumber = [uint32]$target }
+        Assert-Equal $result.ReturnValue 0 'SystemRestore.Restore'
+        Wait-Until { @(Get-RestorePoint).Count -gt $before.Count } 120 'the restore point that Windows creates'
+        $new = @(Get-RestorePoint | Where-Object SequenceNumber -NotIn $before.SequenceNumber)
+        Write-Result ('      Windows created: {0}' -f (($new | ForEach-Object { "type $($_.RestorePointType), $($_.Description)" }) -join '; '))
+        Assert ($new.RestorePointType -contains 6) 'There is no restore point of the type "Restore".'
+        $points = Get-RestorePointText
+        Set-Policy @{ MaxRestorePoints = 1 }
+        Invoke-Engine
+        Assert-Equal (Get-RestorePointText) $points 'Restore points'
+        Assert ((Get-Value $stateKey 'KeepAllChecks') -ge 22) 'The engine did not notice it.'
+    }
 }
 
 Write-Annotation notice 'Installer tests' ($report -join "`n")

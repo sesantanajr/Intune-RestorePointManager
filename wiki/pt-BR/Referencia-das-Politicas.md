@@ -84,6 +84,7 @@ Cria mais um ponto, fora do agendamento, em cada dispositivo que receber a polí
 1. Digite um identificador, por exemplo `CHG-1042`, e salve o perfil.
 2. Cada dispositivo cria o ponto na próxima verificação, até 15 minutos depois que a política chegar, e acrescenta o identificador ao nome: `Intune - 24/12/2026 15:10 [CHG-1042]`.
 3. O dispositivo guarda o identificador, então faz isso uma vez só. Para outro ponto, digite outro identificador.
+4. Quando a mudança terminar, deixe a política como *Não configurado*. Senão, cada dispositivo novo também cria esse ponto.
 
 Ele ignora a condição de bateria e os pontos recentes, mas espera o espaço livre mínimo. *Ativar pontos de restauração agendados* precisa estar habilitada.
 

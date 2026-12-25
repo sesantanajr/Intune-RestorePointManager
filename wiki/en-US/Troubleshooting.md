@@ -48,6 +48,7 @@ The log of the Intune Management Extension is `C:\ProgramData\Microsoft\IntuneMa
 | Restore points at another time | The device was off or asleep, or it waited for a condition. The times are local to each device. |
 | All devices create restore points at the same minute | [Spread the restore points over a period](Policy-Reference#spread-the-restore-points-over-a-period) |
 | The name has another date format | The format in the policy is not valid. `status` shows a warning. |
+| More restore points than the maximum | The limits only count the ones that Restore Point Manager created. They also wait for 6 hours of use after a new installation finds older restore points, or after someone goes back to one. See [which restore points are its own](Architecture#which-restore-points-are-its-own). |
 | Old restore points disappear | Windows deletes the oldest ones when the storage is full. A feature update of Windows usually deletes all of them. |
 | Windows does not go back to an old restore point | Windows 11 version 24H2 and later only accept restore points that [pass security checks](https://learn.microsoft.com/windows/win32/sr/restoring-the-system), and may refuse the ones older than 60 days |
 | A restore point on demand did not appear | The identifier was used before. Type a new one. |

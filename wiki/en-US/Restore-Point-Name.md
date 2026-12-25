@@ -49,7 +49,7 @@ A restore point [on demand](Policy-Reference#create-a-restore-point-now-on-deman
 
 ## Keep the time in the name
 
-When the engine loses track of its restore points, for example because someone went back to one of them, it finds them again by their names. This needs the time in the name. With only the date, as in `{COMPUTER} {DATE}`, anyone could have typed the same name, so the engine leaves these restore points alone. See [which restore points are its own](Architecture#which-restore-points-are-its-own).
+When the engine loses track of its restore points, for example because someone went back to one of them, it finds them again by their names. This needs the hour and the minutes in the name. With only the date, as in `{COMPUTER} {DATE}`, anyone could have typed the same name, so the engine leaves these restore points alone. They stay until Windows deletes them, and after an interrupted creation the device gets another one. See [which restore points are its own](Architecture#which-restore-points-are-its-own).
 
 ## Limits
 

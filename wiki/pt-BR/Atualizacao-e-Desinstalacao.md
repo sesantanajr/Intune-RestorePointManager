@@ -9,9 +9,9 @@ A versão 2.0 troca os scripts da versão 1.0 por um aplicativo. Seus perfis fic
 1. **Remova a atribuição do script da 1.0** (*platform script* ou *Remediation*) no Intune. Se ela ficar, instala a versão 1.0 de novo, e a versão 2.0 a remove de novo todas as vezes (evento 1007).
 2. **Adicione o aplicativo**, como na [parte 3 do passo a passo](Implantacao-no-Intune-Passo-a-Passo#parte-3-adicionar-o-aplicativo), primeiro para um grupo piloto.
 
-Em cada dispositivo, o instalador remove a tarefa, os arquivos e os valores da versão 1.0. Os pontos que a versão 1.0 criou ficam no dispositivo e continuam contando para a quantidade e a idade máximas. A versão 2.0 reconhece a maioria deles pelo nome, então só mude a política *Nome do ponto de restauração* alguns dias depois da atualização.
+Em cada dispositivo, o instalador remove a tarefa, os arquivos e os valores da versão 1.0. Os pontos que a versão 1.0 criou ficam no dispositivo. A versão 2.0 os reconhece [pelo nome](Arquitetura#quais-pontos-são-dele), então só mude a política *Nome do ponto de restauração* alguns dias depois da atualização. A quantidade e a idade máximas valem para eles depois de cerca de 6 horas de uso.
 
-A versão 1.0 pode deixar desligado o [limite de 24 horas](Arquitetura#o-limite-de-24-horas) do Windows. A primeira execução da versão 2.0 o liga de novo. Se você o desligou de propósito, com `SystemRestorePointCreationFrequency` = 0, faça isso de novo depois da atualização.
+A versão 1.0 pode deixar desligado o [limite de 24 horas](Arquitetura#o-limite-de-24-horas) do Windows. A primeira execução da versão 2.0 o liga de novo, mesmo em dispositivos sem a política. Se você o desligou de propósito, com `SystemRestorePointCreationFrequency` = 0, faça isso de novo depois da atualização.
 
 Não execute o script de desinstalação da versão 1.0 depois da atualização. Ele apaga valores do registro e a origem de eventos, que a versão 2.0 também usa. Se isso acontecer, instale o aplicativo de novo para reparar.
 

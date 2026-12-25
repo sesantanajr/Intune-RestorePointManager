@@ -2,6 +2,9 @@
 
 use crate::clock::{FixedZone, TICKS_PER_DAY, TICKS_PER_SECOND, Utc, format_iso, parse_iso};
 
+/// `dwRestorePtType` of the restore point that Windows creates before it goes back to another one.
+pub const SYSTEM_RESTORE: u32 = 6;
+
 /// A restore point found in Windows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RestorePoint {

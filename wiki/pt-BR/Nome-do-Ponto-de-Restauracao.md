@@ -49,7 +49,7 @@ Um ponto [sob demanda](Referencia-das-Politicas#criar-um-ponto-de-restauração-
 
 ## Mantenha a hora no nome
 
-Quando o motor perde o rastro dos próprios pontos, por exemplo porque alguém voltou para um deles, ele os encontra de novo pelo nome. Para isso o nome precisa ter a hora. Só com a data, como em `{COMPUTADOR} {DATA}`, qualquer pessoa poderia ter digitado o mesmo nome, então o motor não mexe nesses pontos. Veja [quais pontos são dele](Arquitetura#quais-pontos-são-dele).
+Quando o motor perde o rastro dos próprios pontos, por exemplo porque alguém voltou para um deles, ele os encontra de novo pelo nome. Para isso o nome precisa ter a hora e os minutos. Só com a data, como em `{COMPUTADOR} {DATA}`, qualquer pessoa poderia ter digitado o mesmo nome, então o motor não mexe nesses pontos. Eles ficam até o Windows apagá-los, e depois de uma criação interrompida o dispositivo ganha mais um. Veja [quais pontos são dele](Arquitetura#quais-pontos-são-dele).
 
 ## Limites
 

@@ -87,6 +87,13 @@ pub fn requests(name: &str) -> impl Iterator<Item = &str> {
     inner.match_indices(" [").map(move |(at, bracket)| &inner[at + bracket.len()..])
 }
 
+/// The Windows builds that may be in a name.
+pub fn builds(name: &str) -> impl Iterator<Item = &str> {
+    name.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|word| word.trim_matches('.'))
+        .filter(|word| word.split_once('.').is_some_and(|(build, update)| build.len() >= 5 && !update.contains('.')))
+}
+
 /// Removes invisible characters and repeated spaces.
 fn clean(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -196,6 +203,16 @@ mod tests {
         assert_eq!(found("Intune - 12:00 [CHG-1042]"), ["CHG-1042"]);
         assert_eq!(found("PC [Lab] 12:00 [CHG [1042]]"), ["Lab] 12:00 [CHG [1042]", "CHG [1042]", "1042]"]);
         for name in ["Intune - 12:00", "Intune [Lab] 12:00", "Intune[1]", "]", ""] {
+            assert!(found(name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn windows_builds_are_found_in_a_name() {
+        let found = |name: &'static str| builds(name).collect::<Vec<_>>();
+        assert_eq!(found("PC-01 26100.4061 2026-12-12 14:30"), ["26100.4061"]);
+        assert_eq!(found("Build 22631.1. From v26100.4061 to 26200.10251"), ["22631.1", "26100.4061", "26200.10251"]);
+        for name in ["24.12.2026 14.30", "26100", "26100.", "10.0.26100.4061", "20261212.14.30", "...", ""] {
             assert!(found(name).is_empty(), "{name}");
         }
     }
