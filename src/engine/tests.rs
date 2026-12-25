@@ -33,6 +33,8 @@ struct Fake {
     hidden_until: RefCell<BTreeMap<u32, Utc>>,
     removal_error: Cell<bool>,
     enumeration_error: Cell<bool>,
+    /// How many times the list of restore points cannot be read after the next creation.
+    enumeration_errors_after_creation: Cell<u32>,
     log: RefCell<Vec<(Level, String)>>,
     events: RefCell<Vec<(Event, String)>>,
 }
@@ -76,6 +78,7 @@ impl Fake {
             hidden_until: RefCell::default(),
             removal_error: Cell::new(false),
             enumeration_error: Cell::new(false),
+            enumeration_errors_after_creation: Cell::new(0),
             log: RefCell::default(),
             events: RefCell::default(),
         }
@@ -159,6 +162,11 @@ impl Host for Fake {
     fn restore_points(&self) -> Result<Vec<RestorePoint>, Failure> {
         if self.enumeration_error.get() {
             return Err(Failure::new("WMI is broken"));
+        }
+        let errors = self.enumeration_errors_after_creation.get();
+        if errors > 0 && !self.hidden_until.borrow().is_empty() {
+            self.enumeration_errors_after_creation.set(errors - 1);
+            return Err(Failure::new("WMI is busy"));
         }
         let hidden = self.hidden_until.borrow();
         let shows = |point: &&RestorePoint| hidden.get(&point.sequence).is_none_or(|until| self.now.get() >= *until);
@@ -558,6 +566,20 @@ fn a_restore_point_that_windows_shows_late_is_found() {
 }
 
 #[test]
+fn a_problem_while_looking_for_the_new_restore_point_does_not_lose_it() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    host.enumeration_errors_after_creation.set(3);
+    assert_eq!(check(&host, &mut Map::default()), RunResult::Created);
+    assert_eq!(host.names().len(), 1);
+
+    let host = Fake::new("2026-12-12T12:00:00");
+    host.enumeration_errors_after_creation.set(u32::MAX);
+    let Outcome::Finished { result, message } = run(&host, &mut Map::default(), &Request::Check) else { panic!() };
+    assert_eq!(result, RunResult::Failed);
+    assert!(message.contains("WMI is busy"), "{message}");
+}
+
+#[test]
 fn storage_limit() {
     let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 10)]);
     let mut store = Map::default();
@@ -661,6 +683,20 @@ fn restore_points_of_version_1_are_adopted() {
     assert!(state::V1_LEFTOVERS.iter().all(|name| !store.values.contains_key(*name)));
     assert_eq!(check(host.at("2026-12-10T12:00:00"), &mut store), RunResult::Created);
     assert_eq!(host.names(), ["Intune - 2026-12-09 12:00", "Another program", "Intune - 2026-12-10 12:00"]);
+}
+
+/// The first run after the upgrade may create a restore point before anything else.
+#[test]
+fn a_number_that_version_1_remembers_by_accident_is_never_adopted() {
+    let host = Fake::new("2026-12-10T12:00:00").with(&[("MaxRestorePoints", 1)]);
+    let mut store = Map::default();
+    let mine = host.foreign("Intune - 2026-12-09 12:00", "2026-12-09T12:00:05");
+    let other = host.foreign("Another program", "2026-12-09T15:00:00");
+    store.set_list(state::V1_OWNED_SEQUENCES, &[mine, other].map(|number| number.to_string())).unwrap();
+    store.set_text(state::LAST_CREATED_TIME, "2026-12-09T12:00:05.0000000-03:00").unwrap();
+    store.set_text(state::LAST_SATISFIED, "2026-12-09T12:00:01.0000000-03:00").unwrap();
+    assert_eq!(check(&host, &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Another program", "Intune - 2026-12-10 12:00"]);
 }
 
 #[test]

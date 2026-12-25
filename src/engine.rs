@@ -257,6 +257,7 @@ impl Engine<'_> {
                 Some(Event::NotAvailable),
             );
         }
+        self.adopt_version_1(&policy);
         if let Request::Create { name } = request {
             return self.create(&policy, &Reason::Manual, name.as_deref());
         }
@@ -514,18 +515,25 @@ impl Engine<'_> {
         created?;
 
         // Windows can report success without creating anything, so look for the new restore point.
+        let mut problem = None;
         for seconds in LOOKS {
             self.host.pause(Duration::from_secs(seconds));
-            let mut points = self.host.restore_points()?;
-            points.retain(|point| point.description == name && !before.contains(point));
-            if let Some(point) = points.into_iter().max_by_key(|point| (point.created, point.sequence)) {
-                return Ok(point);
+            match self.host.restore_points() {
+                Ok(mut points) => {
+                    points.retain(|point| point.description == name && !before.contains(point));
+                    if let Some(point) = points.into_iter().max_by_key(|point| (point.created, point.sequence)) {
+                        return Ok(point);
+                    }
+                    problem = None;
+                }
+                // The restore point is probably there. Giving up now would create another one later.
+                Err(failure) => problem = Some(failure),
             }
         }
-        Err(Failure {
+        Err(problem.unwrap_or_else(|| Failure {
             text: "Windows reported success but no new restore point was found.".to_owned(),
             protection_off: !self.host.protection_is_on(),
-        })
+        }))
     }
 
     fn creation_failed(
@@ -607,7 +615,6 @@ impl Engine<'_> {
     fn try_clean_up(&mut self, policy: &Policy) -> Result<(), Failure> {
         let existing = self.host.restore_points()?;
         let mut owned = state::owned(self.store);
-        self.adopt_version_1(policy, &existing, &mut owned)?;
         // Windows deletes old restore points too.
         owned.retain(|mine| existing.iter().any(|point| mine.matches(point)));
         owned.sort_by_key(|point| (point.created, point.sequence));
@@ -633,41 +640,45 @@ impl Engine<'_> {
         state::set_time(self.store, state::LAST_MAINTENANCE, self.host.now(), self.host.zone())
     }
 
-    /// Finds the restore points of version 1, after it was removed.
-    ///
+    /// Finds the restore points of version 1 in the first run after it was removed. This comes before a new restore point
+    /// is created, because the state must still say which one was the last of version 1.
+    fn adopt_version_1(&mut self, policy: &Policy) {
+        if let Err(failure) = self.try_adopt_version_1(policy) {
+            // What version 1 saved is still there, so the next run tries again.
+            self.warn(&format!("The restore points of version 1 were not checked: {failure}"));
+        }
+    }
+
     /// - It remembered only sequence numbers. They count as ours when the restore point is not newer than the last one
     ///   that version 1 created.
     /// - It looked for a new restore point only once, before Windows shows it, and so it did not know about most of
     ///   them. They count as ours when their name is the one that the policy gives for the moment of their creation.
-    fn adopt_version_1(
-        &mut self,
-        policy: &Policy,
-        existing: &[RestorePoint],
-        owned: &mut Vec<Owned>,
-    ) -> Result<(), Failure> {
+    fn try_adopt_version_1(&mut self, policy: &Policy) -> Result<(), Failure> {
         let sequences = self.store.list(state::V1_OWNED_SEQUENCES);
-        if sequences.is_some() || self.store.text(state::V1_INSTALLED).is_some() {
-            let sequences: Vec<u32> =
-                sequences.unwrap_or_default().iter().filter_map(|text| text.trim().parse().ok()).collect();
-            let newest = state::time(self.store, state::LAST_CREATED_TIME, self.host.zone());
-            let mut found = 0;
-            for point in existing {
-                let Some(created) = point.created else { continue };
-                let is_ours = (sequences.contains(&point.sequence)
-                    && newest.is_some_and(|newest| created <= newest.add_minutes(1)))
-                    || (point.kind == policy.restore_point_type
-                        && (0..=V1_SECONDS_TO_CREATE).any(|seconds| {
-                            let started = Utc(created.0 - seconds * TICKS_PER_SECOND);
-                            self.name(policy, &policy.name_template, started, None) == point.description
-                        }));
-                if is_ours && !owned.iter().any(|mine| mine.matches(point)) {
-                    owned.extend(Owned::new(point));
-                    found += 1;
-                }
-            }
-            state::set_owned(self.store, owned)?;
-            self.host.log(Level::Info, &format!("Restore points of version 1 on this device: {found}."));
+        if sequences.is_none() && self.store.text(state::V1_INSTALLED).is_none() {
+            return Ok(());
         }
+        let sequences: Vec<u32> =
+            sequences.unwrap_or_default().iter().filter_map(|text| text.trim().parse().ok()).collect();
+        let newest = state::time(self.store, state::LAST_CREATED_TIME, self.host.zone());
+        let mut owned = state::owned(self.store);
+        let mut found = 0;
+        for point in self.host.restore_points()? {
+            let Some(created) = point.created else { continue };
+            let is_ours = (sequences.contains(&point.sequence)
+                && newest.is_some_and(|newest| created <= newest.add_minutes(1)))
+                || (point.kind == policy.restore_point_type
+                    && (0..=V1_SECONDS_TO_CREATE).any(|seconds| {
+                        let started = Utc(created.0 - seconds * TICKS_PER_SECOND);
+                        self.name(policy, &policy.name_template, started, None) == point.description
+                    }));
+            if is_ours && !owned.iter().any(|mine| mine.matches(&point)) {
+                owned.extend(Owned::new(&point));
+                found += 1;
+            }
+        }
+        state::set_owned(self.store, &owned)?;
+        self.host.log(Level::Info, &format!("Restore points of version 1 on this device: {found}."));
         for name in state::V1_LEFTOVERS {
             self.store.remove(name)?;
         }
