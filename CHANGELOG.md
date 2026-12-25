@@ -36,7 +36,7 @@ The engine is now a native Windows program written in Rust, with real installers
 - After a start of Windows the engine waits 5 minutes, so that it does not slow down the sign-in.
 - A start with Fast Startup counts as a startup. Version 1.0 only saw restarts.
 - After a failure the engine waits 15 minutes, then 30, up to 6 hours. Version 1.0 tried again, and logged an error, every 15 minutes.
-- The engine writes down each restore point before it creates it. If the device is turned off in the middle, if Windows is slow, or after someone goes back to a restore point, the next check finds it instead of creating another one.
+- Before it creates a restore point, the engine looks for its own ones that it lost track of, and recognizes them by their names. It loses track when the device is turned off in the middle of a creation, when Windows is slow, or when someone goes back to a restore point. If the one that is due is already there, it does not create another.
 - The limit of disk usage is checked every 6 hours and corrected. Version 1.0 applied it once, after a restore point was created.
 - The program is in `C:\Program Files\Jornada365\RestorePointManager`, the log in `%SystemRoot%\Logs\RestorePointManager`, and the task is called `\Jornada365\Restore Point Manager`.
 - `Install-RestorePointManager.ps1` downloads the MSI of this version, checks its hash and installs it.
@@ -47,7 +47,7 @@ The engine is now a native Windows program written in Rust, with real installers
 
 - **A restore point every 15 minutes.** Windows shows a new restore point only a second or two after it creates it. Version 1.0 looked for it once, too early. On the Windows 11 25H2 device of our tests it always reported a failure and created another restore point in the next check. Version 2.0 waits until Windows shows it. It also takes over the restore points that 1.0 left behind, so your limits apply to them.
 - Retention could delete a restore point of another program, because it only compared sequence numbers, which Windows can reuse.
-- `SystemRestorePointCreationFrequency`, the 24-hour limit of Windows, stayed at 0 when the device was turned off while a restore point was being created, and after someone went back to a restore point of version 1.0. The next run now puts the original value back.
+- `SystemRestorePointCreationFrequency`, the 24-hour limit of Windows, stayed at 0 when the device was turned off while a restore point was being created, and after someone went back to a restore point of version 1.0. Now the next run puts the original value back, and the first run of version 2.0 removes a 0 that version 1.0 left behind.
 - *Do not create on battery power* missed some battery states.
 - *Skip if a restore point was created in the last N minutes* skipped forever when a restore point had a date in the future.
 - `LastResult` lost the last real result at the next check, and invalid policy values filled the log at every check.

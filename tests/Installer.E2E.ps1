@@ -224,7 +224,11 @@ if ($PreviousVersion) {
         Set-ItemProperty $stateKey LastSatisfied (Get-Date).ToString('o')
         $engine = "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1"
         Write-Result (Measure-Program powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$engine`"" 5)
-        if ($isClient) { Assert-Equal (Get-Value $stateKey 'LastResult') 'NotDue' 'Result of version 1' }
+        if ($isClient) {
+            Assert-Equal (Get-Value $stateKey 'LastResult') 'NotDue' 'Result of version 1'
+            # What it leaves when the device is turned off while it creates a restore point.
+            Set-ItemProperty $restoreKey SystemRestorePointCreationFrequency 0 -Type DWord
+        }
     }
 }
 
@@ -282,6 +286,7 @@ else {
             Assert-Equal @(Get-RestorePoint).Count 1 "Restore points ($(Get-RestorePointText))"
             $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
             Assert ($owned.Count -eq 1 -and $owned[0] -match "^$(@(Get-RestorePoint)[0].SequenceNumber)\|.*\|V1 ") "Owned: $($owned -join '; ')"
+            Assert ($null -eq (Get-Value $restoreKey 'SystemRestorePointCreationFrequency')) 'The 24-hour limit is still off.'
         }
     }
 
@@ -293,6 +298,8 @@ else {
         Assert ($point.Description -match '^Teste \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \d{5}\.\d+ ação \[CHG-1042\]$') "Name: $($point.Description)"
         Assert-Equal $point.RestorePointType 12 'Type'
         Assert-Equal (Get-Value $stateKey 'LastCreatedName') $point.Description 'LastCreatedName'
+        $asked, $created, $saved = 'LastAttempt', 'LastCreatedTime', 'LastResultTime' | ForEach-Object { [datetime](Get-Value $stateKey $_) }
+        Write-Result ('      created {0:n1} s after the request, everything done after {1:n1} s' -f ($created - $asked).TotalSeconds, ($saved - $asked).TotalSeconds)
         $count = @(Get-RestorePoint).Count
         Invoke-Engine
         Assert-Equal @(Get-RestorePoint).Count $count "Restore points after a second run ($(Get-RestorePointText))"
@@ -385,9 +392,8 @@ else {
         Write-Result ('      {0:n1} s after the scheduled time' -f $late)
     }
     Test 'after someone goes back to a restore point the engine finds all of its own' {
-        & $exe create --name 'Go back here' | Out-Host
-        Assert-Equal $LASTEXITCODE 0 'Exit code'
-        # System Restore puts back the registry that the restore point has inside. Here only our part of it goes back.
+        # System Restore puts back the registry that the restore point has inside. Here only our part of it goes back, to
+        # the restore point of the test before this one.
         $inside = @(Get-CimInstance Win32_ShadowCopy | Sort-Object InstallDate)[-1].DeviceObject + '\Windows\System32\config'
         $copy = New-Item "$env:TEMP\registry" -ItemType Directory -Force
         foreach ($file in 'SOFTWARE', 'SOFTWARE.LOG1', 'SOFTWARE.LOG2') { [IO.File]::Copy("$inside\$file", "$copy\$file", $true) }
@@ -396,6 +402,7 @@ else {
         Assert-Equal $LASTEXITCODE 0 'Exit code'
         $points = Get-RestorePointText
         $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
+        $newest = Get-Value $stateKey 'LastCreatedName'
 
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the previous run'
         Remove-Item $stateKey
@@ -404,15 +411,18 @@ else {
         reg.exe copy HKLM\Inside\Jornada365\RestorePointManager\State ($stateKey -replace ':') /s /f | Out-Host
         $frequency = reg.exe query 'HKLM\Inside\Microsoft\Windows NT\CurrentVersion\SystemRestore' /v SystemRestorePointCreationFrequency
         reg.exe unload HKLM\Inside | Out-Host
-        Write-Result "      inside: $(@(Get-Value $stateKey 'PendingRestorePoint') -join '; '), $(@(Get-Value $stateKey 'OwnedRestorePoints').Count) of $($owned.Count), limit $($frequency -match 'REG_DWORD')"
+        $known = @(Get-Value $stateKey 'OwnedRestorePoints').Count
+        Write-Result "      the registry inside knows $known of our $($owned.Count) restore points"
+        Assert-Equal $known ($owned.Count - 2) 'Restore points that the registry inside knows'
+        Assert ([datetime](Get-Value $stateKey 'LastAttempt') -gt [datetime](Get-Value $stateKey 'LastCreatedTime')) 'The registry inside does not know the attempt that created it.'
         Assert ("$frequency" -match 'REG_DWORD\s+0x0') "The 24-hour limit inside the restore point: $frequency"
         Set-ItemProperty $restoreKey SystemRestorePointCreationFrequency 0 -Type DWord
 
         Invoke-Engine
         Assert-Equal (Get-RestorePointText) $points 'Restore points'
         Assert-Equal (@(Get-Value $stateKey 'OwnedRestorePoints') -join '; ') ($owned -join '; ') 'Our restore points'
+        Assert-Equal (Get-Value $stateKey 'LastCreatedName') $newest 'LastCreatedName'
         Assert ($null -eq (Get-Value $restoreKey 'SystemRestorePointCreationFrequency')) 'The 24-hour limit was not restored.'
-        Assert ($null -eq (Get-Value $stateKey 'PendingRestorePoint')) 'It is still looking for the restore point.'
     }
     Test 'the Windows policy that turns System Restore off is respected' {
         $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore'
@@ -539,9 +549,13 @@ if ($isClient) {
         Assert-Equal $LASTEXITCODE 0 'Exit code of the detection script'
         Assert (-not (Get-ChildItem (Split-Path $folder) -Filter 'Setup-*')) 'The temporary folder is still there.'
     }
-    Test 'the first restore point of a new device' {
-        Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the first run'
+    Test 'a new installation finds the restore points of the one before' {
+        Wait-Until { Get-Value $stateKey 'LastRun' } 60 'the first run'
+        Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the first run to finish'
         Assert-Equal (Get-Value $stateKey 'LastResult') 'Created' "Result ($(Get-Value $stateKey 'LastMessage'))"
+        $ours = @(Get-RestorePoint | Where-Object Description -Like 'Teste *')
+        Assert-Equal $ours.Count 3 "Restore points with our name ($(Get-RestorePointText))"
+        Assert-Equal @(Get-Value $stateKey 'OwnedRestorePoints').Count 3 'Our restore points'
     }
     if ($architecture -eq 'arm64') {
         Test 'the x64 package is refused on ARM64' {

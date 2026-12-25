@@ -24,13 +24,21 @@ pub const STARTUP_DELAY_MINUTES: i64 = 5;
 /// How often retention and the storage limit are checked when no restore point is created.
 const MAINTENANCE_MINUTES: i64 = 6 * 60;
 
+/// After someone goes back to a restore point, the policy in the registry is as old as that. Until Intune or Group Policy
+/// sends the current one, its limits delete nothing.
+const KEEP_ALL_MINUTES: i64 = 6 * 60;
+
 /// Pauses before each look for a new restore point, in seconds. Windows shows it a second or two after it says that it
-/// was created. A slow device gets a minute; after that the next runs look for it, before they create another one.
+/// was created. A slow device gets a minute; after that the next attempt looks for it, before it creates another one.
 const LOOKS: [u64; 10] = [0, 1, 1, 1, 2, 5, 10, 10, 15, 15];
 
 /// Longest time from the moment in the name of a restore point to its creation. Version 1 started PowerShell modules and
 /// turned System Protection on in between.
 const SECONDS_TO_CREATE: i64 = 120;
+
+/// A name that is still the same after this time does not say when the restore point was created. One hour is not enough:
+/// it comes twice when daylight saving time ends.
+const SAME_NAME_MINUTES: i64 = 120;
 
 const GIGABYTE: u64 = 1 << 30;
 
@@ -224,7 +232,7 @@ struct Engine<'a> {
     store: &'a mut dyn Store,
 }
 
-impl Engine<'_> {
+impl<'a> Engine<'a> {
     fn run(&mut self, request: &Request) -> Result<Outcome, Failure> {
         let now = self.host.now();
         self.recover_frequency();
@@ -258,25 +266,23 @@ impl Engine<'_> {
                 Some(Event::NotAvailable),
             );
         }
-        self.adopt(&policy);
-        if let Request::Create { name } = request {
-            return self.create(&policy, &Reason::Manual, name.as_deref());
+        self.adopt_version_1(&policy)?;
+        match request {
+            Request::Check => self.check(&policy, policy_changed),
+            Request::Create { name } => self.create(&policy, &Reason::Manual, name.as_deref()),
         }
+    }
 
-        let situation = Situation {
-            now,
-            zone: self.host.zone(),
-            last_satisfied: state::time(self.store, state::LAST_SATISFIED, self.host.zone()),
-            // Costs an event log query, so only when the answer matters.
-            session_start: if policy.watches_startup() { self.host.session_start() } else { None },
-            delay_minutes: schedule::device_delay(&self.host.device().id, policy.random_delay_minutes),
-        };
+    /// Creates a restore point if one is due and nothing stands in the way.
+    fn check(&mut self, policy: &Policy, policy_changed: bool) -> Result<Outcome, Failure> {
+        let situation = self.situation(policy);
+        let now = situation.now;
         let on_demand = policy
             .on_demand_id
             .clone()
             .filter(|id| self.store.text(state::LAST_ON_DEMAND_ID).as_deref() != Some(id.as_str()));
-        let Some(reason) = on_demand.map(Reason::OnDemand).or_else(|| schedule::due(&policy, &situation)) else {
-            return self.not_due(&policy, &situation, policy_changed);
+        let Some(reason) = on_demand.map(Reason::OnDemand).or_else(|| schedule::due(policy, &situation)) else {
+            return self.not_due(policy, &situation, policy_changed);
         };
 
         let session_start = self.host.session_start();
@@ -302,21 +308,23 @@ impl Engine<'_> {
                 None,
             );
         }
-        if let Some(message) = self.lacks_space(&policy) {
+        if let Some(message) = self.lacks_space(policy) {
             return self.condition(RunResult::WaitingForDiskSpace, &message, Some(Event::WaitingForDiskSpace));
         }
-        if policy.skip_if_recent_minutes > 0
-            && !on_demand
-            && let Some(message) = self.recent_point(policy.skip_if_recent_minutes)
-        {
-            self.host.log(Level::Info, &message);
-            self.host.event(Event::Skipped, &message);
-            state::set_time(self.store, state::LAST_SATISFIED, now, self.host.zone())?;
-            self.save_result(RunResult::SkippedRecentRestorePoint, &message)?;
-            self.save_next_due(&policy, &situation)?;
-            return Ok(Outcome::Finished { result: RunResult::SkippedRecentRestorePoint, message });
+        self.create(policy, &reason, None)
+    }
+
+    /// What the schedule depends on, at this moment.
+    fn situation(&self, policy: &Policy) -> Situation<'a> {
+        let zone = self.host.zone();
+        Situation {
+            now: self.host.now(),
+            zone,
+            last_satisfied: state::time(self.store, state::LAST_SATISFIED, zone),
+            // Costs an event log query, so only when the answer matters.
+            session_start: if policy.watches_startup() { self.host.session_start() } else { None },
+            delay_minutes: schedule::device_delay(&self.host.device().id, policy.random_delay_minutes),
         }
-        self.create(&policy, &reason, None)
     }
 
     // ---- Steps before the decision ----
@@ -399,28 +407,25 @@ impl Engine<'_> {
         }
     }
 
-    fn recent_point(&self, minutes: u32) -> Option<String> {
-        let points = match self.host.restore_points() {
-            Ok(points) => points,
-            Err(failure) => {
-                self.warn(&format!("The existing restore points could not be read: {failure}"));
-                return None;
-            }
-        };
+    /// The policy "Skip if a recent restore point exists".
+    fn recent_point(&self, policy: &Policy, points: &[RestorePoint]) -> Option<String> {
+        if policy.skip_if_recent_minutes == 0 {
+            return None;
+        }
         let now = self.host.now();
-        // Dates in the future (a clock that was wrong when the restore point was created) do not count as recent.
         let (created, point) = points
             .iter()
             .filter_map(|point| Some((point.created?, point)))
-            .filter(|(created, _)| *created <= now.add_minutes(5))
+            .filter(|(created, _)| created.has_come(now))
             .max_by_key(|(created, _)| *created)?;
-        (now.minutes_since(created) < i64::from(minutes)).then(|| {
+        (now.minutes_since(created) < i64::from(policy.skip_if_recent_minutes)).then(|| {
             format!("Skipped: restore point \"{}\" was created at {}.", point.description, self.local(created))
         })
     }
 
     // ---- Creation ----
 
+    /// Creates a restore point, unless the one that is due is already there.
     fn create(&mut self, policy: &Policy, reason: &Reason, fixed_name: Option<&str>) -> Result<Outcome, Failure> {
         let was_off = policy.ensure_system_protection && !self.host.protection_is_on();
         if was_off {
@@ -431,24 +436,49 @@ impl Engine<'_> {
         let now = self.host.now();
         let request = if let Reason::OnDemand(id) = reason { Some(id.as_str()) } else { None };
         let name = self.name(policy, fixed_name.unwrap_or(&policy.name_template), now, request);
-        self.host.log(Level::Info, &format!("Creating restore point \"{name}\" ({reason})."));
+        let before = match self.host.restore_points() {
+            Ok(points) => points,
+            Err(failure) => return self.creation_failed(policy, reason, &name, &failure),
+        };
+        if self.adopt_missing(policy, &before)? && *reason != Reason::Manual {
+            // One of them may be the one that is due.
+            return self.check(policy, false);
+        }
+        if !matches!(reason, Reason::Manual | Reason::OnDemand(_))
+            && let Some(message) = self.recent_point(policy, &before)
+        {
+            self.host.log(Level::Info, &message);
+            self.host.event(Event::Skipped, &message);
+            state::set_time(self.store, state::LAST_SATISFIED, now, self.host.zone())?;
+            self.save_result(RunResult::SkippedRecentRestorePoint, &message)?;
+            self.save_next_due(policy)?;
+            return Ok(Outcome::Finished { result: RunResult::SkippedRecentRestorePoint, message });
+        }
 
-        let mut created = self.create_and_verify(&name, policy.restore_point_type, request);
+        state::set_time(self.store, state::LAST_ATTEMPT, now, self.host.zone())?;
+        self.host.log(Level::Info, &format!("Creating restore point \"{name}\" ({reason})."));
+        let mut created = self.create_and_verify(&name, policy.restore_point_type, &before);
         if policy.ensure_system_protection
             && !was_off
             && created.as_ref().is_err_and(|failure| failure.protection_off)
             && self.turn_on_protection()
         {
             // Windows said that protection was on, but the creation found it off.
-            created = self.create_and_verify(&name, policy.restore_point_type, request);
+            created = self.create_and_verify(&name, policy.restore_point_type, &before);
         }
         let point = match created {
             Ok(point) => point,
             Err(failure) => return self.creation_failed(policy, reason, &name, &failure),
         };
 
-        self.save_restore_point(&point, now, request)?;
-        self.store.remove(state::PENDING_RESTORE_POINT)?;
+        // The list comes last. A run that ends in the middle of this leaves a restore point that is missing in it.
+        self.save_last(&point, now)?;
+        if let Some(id) = request {
+            self.store.set_text(state::LAST_ON_DEMAND_ID, id)?;
+        }
+        let mut owned = state::owned(self.store);
+        owned.extend(Owned::new(&point));
+        state::set_owned(self.store, &owned)?;
         let message = format!("Restore point \"{}\" created (sequence {}).", point.description, point.sequence);
         self.host.log(Level::Info, &message);
         self.host.event(Event::Created, &message);
@@ -460,38 +490,22 @@ impl Engine<'_> {
         self.clean_up(policy);
         self.save_result(RunResult::Created, &message)?;
         if policy.enabled {
-            let situation = Situation {
-                now: self.host.now(),
-                zone: self.host.zone(),
-                last_satisfied: Some(now),
-                session_start: self.host.session_start(),
-                delay_minutes: schedule::device_delay(&self.host.device().id, policy.random_delay_minutes),
-            };
-            self.save_next_due(policy, &situation)?;
+            self.save_next_due(policy)?;
         }
         Ok(Outcome::Finished { result: RunResult::Created, message })
     }
 
-    /// Saves what retention and the schedule depend on. The list of our restore points comes last: a run that ends in the
-    /// middle of this leaves a restore point that is not in the list, and the next run saves everything.
-    fn save_restore_point(
-        &mut self,
-        point: &RestorePoint,
-        satisfied: Utc,
-        request: Option<&str>,
-    ) -> Result<(), Failure> {
-        let zone = self.host.zone();
-        state::set_time(self.store, state::LAST_SATISFIED, satisfied, zone)?;
+    /// Saves which restore point is the last one, and since when the schedule is satisfied.
+    fn save_last(&mut self, point: &RestorePoint, satisfied: Utc) -> Result<(), Failure> {
+        let (now, zone) = (self.host.now(), self.host.zone());
+        let known = state::time(self.store, state::LAST_SATISFIED, zone).filter(|known| known.has_come(now));
+        if known.is_none_or(|known| satisfied > known) {
+            state::set_time(self.store, state::LAST_SATISFIED, satisfied, zone)?;
+        }
         self.store.set_text(state::LAST_CREATED_NAME, &point.description)?;
         state::set_time(self.store, state::LAST_CREATED_TIME, point.created.unwrap_or(satisfied), zone)?;
         self.store.set_number(state::LAST_CREATED_SEQUENCE, point.sequence)?;
-        if let Some(id) = request {
-            self.store.set_text(state::LAST_ON_DEMAND_ID, id)?;
-        }
-        self.clear_failures()?;
-        let mut owned = state::owned(self.store);
-        owned.extend(Owned::new(point));
-        state::set_owned(self.store, &owned)
+        self.clear_failures()
     }
 
     fn name(&self, policy: &Policy, template: &str, at: Utc, request: Option<&str>) -> String {
@@ -508,9 +522,7 @@ impl Engine<'_> {
         })
     }
 
-    fn create_and_verify(&mut self, name: &str, kind: u32, request: Option<&str>) -> Result<RestorePoint, Failure> {
-        let before = self.host.restore_points()?;
-
+    fn create_and_verify(&mut self, name: &str, kind: u32, before: &[RestorePoint]) -> Result<RestorePoint, Failure> {
         // Windows ignores a request when the last restore point is newer than this value (1440 minutes by default). It
         // is set to 0 only for this call. The original value is saved first, so an interruption can be repaired.
         let frequency = self.host.creation_frequency()?;
@@ -522,9 +534,6 @@ impl Engine<'_> {
                 return Err(failure);
             }
         }
-        let pending = Owned { sequence: 0, created: self.host.now(), description: name.to_owned() };
-        let journal: Vec<String> = [pending.encode()].into_iter().chain(request.map(str::to_owned)).collect();
-        self.store.set_list(state::PENDING_RESTORE_POINT, &journal)?;
         let created = self.host.create_restore_point(name, kind);
         self.restore_frequency();
         created?;
@@ -634,14 +643,34 @@ impl Engine<'_> {
         owned.retain(|mine| existing.iter().any(|point| mine.matches(point)));
         owned.sort_by_key(|point| (point.created, point.sequence));
         owned.dedup();
-        for (point, cause) in
-            retention::to_remove(&owned, policy.max_restore_points, policy.max_age_days, self.host.now())
-        {
+        let (now, zone) = (self.host.now(), self.host.zone());
+        let keeps_all = state::time(self.store, state::KEEP_ALL_UNTIL, zone)
+            .is_some_and(|until| now < until && until <= now.add_minutes(KEEP_ALL_MINUTES));
+        let old = if keeps_all {
+            Vec::new()
+        } else {
+            retention::to_remove(&owned, policy.max_restore_points, policy.max_age_days, now)
+        };
+        // Windows is only told the number, so every restore point that has it must be an old one of ours.
+        let is_safe = |sequence: u32| {
+            existing
+                .iter()
+                .filter(|point| point.sequence == sequence)
+                .all(|point| old.iter().any(|(mine, _)| mine.matches(point)))
+        };
+        for (point, cause) in &old {
+            if !is_safe(point.sequence) {
+                self.debug(&format!(
+                    "Restore point \"{}\" stays: another one has the same number ({}).",
+                    point.description, point.sequence
+                ));
+                continue;
+            }
             if let Err(failure) = self.host.remove_restore_point(point.sequence) {
                 self.warn(&format!("Restore point \"{}\" was not removed: {failure}", point.description));
                 continue;
             }
-            owned.retain(|mine| *mine != point);
+            owned.retain(|mine| mine != point);
             let limit = match cause {
                 Cause::Count => format!("only the newest {} are kept", policy.max_restore_points),
                 Cause::Age => format!("older than {} days", policy.max_age_days),
@@ -655,95 +684,118 @@ impl Engine<'_> {
         state::set_time(self.store, state::LAST_MAINTENANCE, self.host.now(), self.host.zone())
     }
 
-    /// Finds restore points of ours that are not in the saved state. This comes before a new one is created, which would
-    /// change what the state says about the last one.
-    fn adopt(&mut self, policy: &Policy) {
-        if let Err(failure) = self.adopt_unsaved(policy).and_then(|()| self.adopt_version_1(policy)) {
-            // The next run tries again. When the problem lasts, the next creation reports it.
-            self.debug(&format!("The restore points of earlier runs were not checked: {failure}"));
-        }
+    // ---- Restore points that are missing in the list ----
+
+    /// The restore points of ours that are not in the list, oldest first.
+    ///
+    /// The list misses one when the device was turned off, or when Windows was too slow, before the run could save it. It
+    /// misses all the newer ones after someone goes back to a restore point, because the registry goes back too. And
+    /// version 1 did not save most of its own, because it looked for them only once, before Windows shows them.
+    fn missing<'p>(&self, policy: &Policy, points: &'p [RestorePoint]) -> Vec<&'p RestorePoint> {
+        let owned = state::owned(self.store);
+        // Version 1 remembered only numbers. They count for restore points that are not newer than its last one.
+        let numbers = self.store.list(state::V1_OWNED_SEQUENCES).unwrap_or_default();
+        let last_created = state::time(self.store, state::LAST_CREATED_TIME, self.host.zone());
+        let is_of_version_1 = |point: &RestorePoint| {
+            numbers.iter().any(|number| number.trim().parse() == Ok(point.sequence))
+                && last_created.is_some_and(|last| point.created.is_some_and(|created| created <= last.add_minutes(1)))
+        };
+        let mut missing: Vec<_> = points
+            .iter()
+            .filter(|point| !owned.iter().any(|mine| mine.matches(point)))
+            .filter(|point| is_of_version_1(point) || self.has_our_name(policy, point))
+            .collect();
+        missing.sort_by_key(|point| (point.created, point.sequence));
+        missing
     }
 
-    /// The last restore point, when its run ended before it was saved: the device was turned off, or Windows took too long
-    /// to show it. This is also the state after someone goes back to that restore point with System Restore, because the
-    /// registry is again the one of that moment. Windows then keeps the newer restore points as well.
-    fn adopt_unsaved(&mut self, policy: &Policy) -> Result<(), Failure> {
-        let journal = self.store.list(state::PENDING_RESTORE_POINT).unwrap_or_default();
-        let Some(pending) = journal.first().and_then(|text| Owned::decode(text)) else { return Ok(()) };
-        let owned = state::owned(self.store);
-        let mut points = self.host.restore_points()?;
-        points.sort_by_key(|point| (point.created, point.sequence));
-        let (mut is_found, mut are_new) = (false, false);
-        for point in points {
-            let Some(created) = point.created.filter(|created| *created >= pending.created.add_minutes(-1)) else {
-                continue;
-            };
-            let is_pending = point.description == pending.description;
-            is_found |= is_pending;
-            if owned.iter().any(|mine| mine.matches(&point)) || !(is_pending || self.has_our_name(policy, &point)) {
-                continue;
-            }
-            are_new = true;
+    /// Adds what earlier runs created to the list before a new one is created. Says whether there was anything.
+    fn adopt_missing(&mut self, policy: &Policy, points: &[RestorePoint]) -> Result<bool, Failure> {
+        let missing = self.missing(policy, points);
+        let Some(newest) = missing.last() else { return Ok(false) };
+        let zone = self.host.zone();
+        self.host
+            .log(Level::Info, &format!("Restore points of earlier runs that were not in the list: {}.", missing.len()));
+        // A run can only leave its own restore point behind. When there is a newer one, the registry is from the past:
+        // someone went back to a restore point.
+        let last_attempt = state::time(self.store, state::LAST_ATTEMPT, zone);
+        if newest.created > last_attempt.map(|at| Utc(at.0 + SECONDS_TO_CREATE * TICKS_PER_SECOND)) {
+            let until = self.host.now().add_minutes(KEEP_ALL_MINUTES);
+            state::set_time(self.store, state::KEEP_ALL_UNTIL, until, zone)?;
+            let message = format!(
+                "They are newer than the registry, as after a system restore or a new installation. The policy may be old \
+                 too, so nothing is deleted until {}.",
+                self.local(until)
+            );
+            self.host.log(Level::Info, &message);
+        }
+        self.adopt(policy, &missing)?;
+        Ok(true)
+    }
+
+    /// Adds restore points to the list, and does what is left to do when one of them is the last one.
+    fn adopt(&mut self, policy: &Policy, missing: &[&RestorePoint]) -> Result<(), Failure> {
+        let now = self.host.now();
+        let last_created = state::time(self.store, state::LAST_CREATED_TIME, self.host.zone());
+        let newest = missing.iter().rev().find_map(|point| Some((point, point.created.filter(|it| it.has_come(now))?)));
+        if let Some((point, created)) = newest
+            && last_created.is_none_or(|last| created > last || !last.has_come(now))
+        {
             let message = format!(
                 "Restore point \"{}\" was created by an earlier run (sequence {}).",
                 point.description, point.sequence
             );
             self.host.log(Level::Info, &message);
-            if is_pending {
-                self.host.event(Event::Created, &message);
-                self.save_restore_point(&point, created.max(pending.created), journal.get(1).map(String::as_str))?;
-            } else {
-                self.save_restore_point(&point, created, None)?;
-            }
+            self.host.event(Event::Created, &message);
             self.save_result(RunResult::Created, &message)?;
+            self.save_last(point, created)?;
         }
-        if is_found {
-            self.store.remove(state::PENDING_RESTORE_POINT)?;
+        if let Some(id) = &policy.on_demand_id
+            && missing.iter().any(|point| self.is_named(policy, point, Some(id)))
+        {
+            self.store.set_text(state::LAST_ON_DEMAND_ID, id)?;
         }
-        if are_new {
-            // There may be more now than the policy allows.
-            self.clean_up(policy);
-        }
-        Ok(())
+        let mut owned = state::owned(self.store);
+        owned.extend(missing.iter().filter_map(|point| Owned::new(point)));
+        state::set_owned(self.store, &owned)
     }
 
-    /// Whether the policy gives this name to a restore point created at that moment.
+    /// Whether this is exactly the name that the policy gives to a restore point created at that moment.
     fn has_our_name(&self, policy: &Policy, point: &RestorePoint) -> bool {
-        let Some(created) = point.created else { return false };
-        point.kind == policy.restore_point_type
-            && (0..=SECONDS_TO_CREATE).any(|seconds| {
-                let started = Utc(created.0 - seconds * TICKS_PER_SECOND);
-                self.name(policy, &policy.name_template, started, None) == point.description
-            })
+        self.is_named(policy, point, None)
+            || name::requests(&point.description).any(|id| self.is_named(policy, point, Some(id)))
     }
 
-    /// The restore points of version 1, in the first run after it was removed.
-    /// - It remembered only sequence numbers. They count as ours when the restore point is not newer than the last one
-    ///   that version 1 created.
-    /// - It looked for a new restore point only once, before Windows shows it, and so it did not know about most of
-    ///   them. They count as ours when they have our name.
+    fn is_named(&self, policy: &Policy, point: &RestorePoint, request: Option<&str>) -> bool {
+        let Some(created) = point.created.filter(|_| point.kind == policy.restore_point_type) else { return false };
+        let is_name_at = |at: Utc| self.name(policy, &policy.name_template, at, request) == point.description;
+        (0..=SECONDS_TO_CREATE).map(|seconds| Utc(created.0 - seconds * TICKS_PER_SECOND)).any(|at| {
+            // A name without the time, such as "Backup 2026-12-24", proves nothing: anyone may have typed it.
+            is_name_at(at) && [-SAME_NAME_MINUTES, SAME_NAME_MINUTES].iter().all(|it| !is_name_at(at.add_minutes(*it)))
+        })
+    }
+
+    /// The first run after version 1 was removed takes over its restore points, so that the limits apply to them. Nothing
+    /// else happens before that: its numbers say something only until the next restore point is created.
     fn adopt_version_1(&mut self, policy: &Policy) -> Result<(), Failure> {
-        let sequences = self.store.list(state::V1_OWNED_SEQUENCES);
-        if sequences.is_none() && self.store.text(state::V1_INSTALLED).is_none() {
+        if self.store.list(state::V1_OWNED_SEQUENCES).is_none() && self.store.text(state::V1_INSTALLED).is_none() {
             return Ok(());
         }
-        let sequences: Vec<u32> =
-            sequences.unwrap_or_default().iter().filter_map(|text| text.trim().parse().ok()).collect();
-        let newest = state::time(self.store, state::LAST_CREATED_TIME, self.host.zone());
-        let mut owned = state::owned(self.store);
-        let mut found = 0;
-        for point in self.host.restore_points()? {
-            let Some(created) = point.created else { continue };
-            let is_ours = (sequences.contains(&point.sequence)
-                && newest.is_some_and(|newest| created <= newest.add_minutes(1)))
-                || self.has_our_name(policy, &point);
-            if is_ours && !owned.iter().any(|mine| mine.matches(&point)) {
-                owned.extend(Owned::new(&point));
-                found += 1;
+        // It took the 0 that an interrupted creation leaves behind for the original value, and always put it back.
+        if self.host.creation_frequency() == Ok(Some(0)) {
+            match self.host.set_creation_frequency(None) {
+                Ok(()) => self.host.log(
+                    Level::Info,
+                    "SystemRestorePointCreationFrequency was 0, as version 1 can leave it. The value was removed, so the \
+                     24-hour limit of Windows applies again.",
+                ),
+                Err(failure) => self.warn(&format!("SystemRestorePointCreationFrequency was not restored: {failure}")),
             }
         }
-        state::set_owned(self.store, &owned)?;
-        self.host.log(Level::Info, &format!("Restore points of version 1 on this device: {found}."));
+        let points = self.host.restore_points()?;
+        let missing = self.missing(policy, &points);
+        self.adopt(policy, &missing)?;
+        self.host.log(Level::Info, &format!("Restore points of version 1 on this device: {}.", missing.len()));
         for name in state::V1_LEFTOVERS {
             self.store.remove(name)?;
         }
@@ -778,7 +830,7 @@ impl Engine<'_> {
         if !keep {
             self.save_result(RunResult::NotDue, &message)?;
         }
-        self.save_next_due(policy, at)?;
+        self.save_next_due(policy)?;
         Ok(Outcome::Finished { result: RunResult::NotDue, message })
     }
 
@@ -806,10 +858,9 @@ impl Engine<'_> {
         self.store.set_text(state::HEALTH, result.health())
     }
 
-    fn save_next_due(&mut self, policy: &Policy, at: &Situation<'_>) -> Result<(), Failure> {
-        let now_satisfied = state::time(self.store, state::LAST_SATISFIED, at.zone);
-        match schedule::next_due(policy, &Situation { last_satisfied: now_satisfied, ..*at }) {
-            Some(next) => state::set_time(self.store, state::NEXT_DUE, next, at.zone),
+    fn save_next_due(&mut self, policy: &Policy) -> Result<(), Failure> {
+        match schedule::next_due(policy, &self.situation(policy)) {
+            Some(next) => state::set_time(self.store, state::NEXT_DUE, next, self.host.zone()),
             None => self.store.remove(state::NEXT_DUE),
         }
     }

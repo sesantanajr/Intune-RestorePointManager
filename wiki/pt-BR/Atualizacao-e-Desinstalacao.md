@@ -11,6 +11,8 @@ A versão 2.0 troca os scripts da versão 1.0 por um aplicativo. Seus perfis fic
 
 Em cada dispositivo, o instalador remove a tarefa, os arquivos e os valores da versão 1.0. Os pontos que a versão 1.0 criou ficam no dispositivo e continuam contando para a quantidade e a idade máximas. A versão 2.0 reconhece a maioria deles pelo nome, então só mude a política *Nome do ponto de restauração* alguns dias depois da atualização.
 
+A versão 1.0 pode deixar desligado o [limite de 24 horas](Arquitetura#o-limite-de-24-horas) do Windows. A primeira execução da versão 2.0 o liga de novo. Se você o desligou de propósito, com `SystemRestorePointCreationFrequency` = 0, faça isso de novo depois da atualização.
+
 Não execute o script de desinstalação da versão 1.0 depois da atualização. Ele apaga valores do registro e a origem de eventos, que a versão 2.0 também usa. Se isso acontecer, instale o aplicativo de novo para reparar.
 
 Dois motivos para não esperar:
@@ -70,5 +72,7 @@ Se você instalou de outra forma, remova a atribuição dela e execute `scripts\
 | O programa, a tarefa agendada e a origem de eventos | Os pontos de restauração: eles pertencem ao Windows |
 | O log e o estado salvo | A Proteção do Sistema e o limite de disco dela, como estão |
 | | Os valores das políticas, que pertencem ao Intune ou à Política de Grupo |
+
+Se você instalar o aplicativo de novo, o motor encontra os pontos dele [pelo nome](Arquitetura#quais-pontos-são-dele), e eles voltam a contar para a quantidade e a idade máximas.
 
 Para apagar também os pontos de um dispositivo: **Proteção do Sistema** > **Configurar** > **Excluir**. Isso apaga **todos** os pontos, inclusive os do Windows.

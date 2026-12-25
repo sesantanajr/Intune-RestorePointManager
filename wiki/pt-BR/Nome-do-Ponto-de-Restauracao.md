@@ -42,10 +42,14 @@ São os formatos personalizados do .NET. Os nomes de meses e dias são em inglê
 | --- | --- | --- | --- |
 | `Intune - {DATA} {HORA}` | `dd/MM/yyyy` | `HH:mm` | `Intune - 24/12/2026 12:00` |
 | `Intune - {DATA} {HORA}` | `yyyy-MM-dd` | `HH:mm` | `Intune - 2026-12-24 12:00` |
-| `{COMPUTADOR} {BUILD} {DATA}` | `dd-MMM-yy` | `HH:mm` | `PC-0042 26100.4061 24-Dec-26` |
+| `{COMPUTADOR} {BUILD} {DATA} {HORA}` | `dd-MMM-yy` | `HH:mm` | `PC-0042 26100.4061 24-Dec-26 12:00` |
 | `Antes da manutenção` | `dd/MM/yyyy` | `HH'h'mm` | `Antes da manutenção 24/12/2026 12h00` |
 
 Um ponto [sob demanda](Referencia-das-Politicas#criar-um-ponto-de-restauração-agora-sob-demanda) também leva o identificador: `Intune - 24/12/2026 15:10 [CHG-1042]`.
+
+## Mantenha a hora no nome
+
+Quando o motor perde o rastro dos próprios pontos, por exemplo porque alguém voltou para um deles, ele os encontra de novo pelo nome. Para isso o nome precisa ter a hora. Só com a data, como em `{COMPUTADOR} {DATA}`, qualquer pessoa poderia ter digitado o mesmo nome, então o motor não mexe nesses pontos. Veja [quais pontos são dele](Arquitetura#quais-pontos-são-dele).
 
 ## Limites
 

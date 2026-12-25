@@ -11,6 +11,8 @@ Version 2.0 replaces the scripts of version 1.0 with an app. Your profiles stay 
 
 On each device the installer removes the task, the files and the values of version 1.0. The restore points that version 1.0 created stay on the device, and still count for the maximum number and age. Version 2.0 recognizes most of them by their name, so change the *Restore point name* policy only some days after the upgrade.
 
+Version 1.0 can leave the [24-hour limit](Architecture#the-24-hour-limit) of Windows turned off. The first run of version 2.0 turns it on again. If you turned it off on purpose, with `SystemRestorePointCreationFrequency` = 0, do it again after the upgrade.
+
 Do not run the uninstall script of version 1.0 after the upgrade. It deletes registry values and the event source, which version 2.0 also uses. If it happened, install the app again to repair it.
 
 Two reasons not to wait:
@@ -70,5 +72,7 @@ If you installed in another way, remove its assignment and run `scripts\Uninstal
 | The program, the scheduled task and the event source | The restore points: they belong to Windows |
 | The log and the saved state | System Protection and its disk limit, as they are |
 | | The policy values, which belong to Intune or Group Policy |
+
+If you install the app again, the engine finds its restore points [by their names](Architecture#which-restore-points-are-its-own), and they count for the maximum number and age again.
 
 To also delete the restore points of a device: **System Protection** > **Configure** > **Delete**. This deletes **all** restore points, including the ones of Windows.

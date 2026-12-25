@@ -42,10 +42,14 @@ They are the custom formats of .NET. Names of months and days are in English, an
 | --- | --- | --- | --- |
 | `Intune - {DATE} {TIME}` | `yyyy-MM-dd` | `HH:mm` | `Intune - 2026-12-24 12:00` |
 | `Intune - {DATE} {TIME}` | `dd/MM/yyyy` | `HH:mm` | `Intune - 24/12/2026 12:00` |
-| `{COMPUTER} {BUILD} {DATE}` | `dd-MMM-yy` | `HH:mm` | `PC-0042 26100.4061 24-Dec-26` |
+| `{COMPUTER} {BUILD} {DATE} {TIME}` | `dd-MMM-yy` | `HH:mm` | `PC-0042 26100.4061 24-Dec-26 12:00` |
 | `Before maintenance` | `yyyy-MM-dd` | `HH'h'mm` | `Before maintenance 2026-12-24 12h00` |
 
 A restore point [on demand](Policy-Reference#create-a-restore-point-now-on-demand) also has the identifier: `Intune - 2026-12-24 15:10 [CHG-1042]`.
+
+## Keep the time in the name
+
+When the engine loses track of its restore points, for example because someone went back to one of them, it finds them again by their names. This needs the time in the name. With only the date, as in `{COMPUTER} {DATE}`, anyone could have typed the same name, so the engine leaves these restore points alone. See [which restore points are its own](Architecture#which-restore-points-are-its-own).
 
 ## Limits
 

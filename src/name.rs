@@ -81,6 +81,12 @@ pub fn resolve(input: &Input<'_>) -> String {
     }
 }
 
+/// The on-demand identifiers that may be at the end of a name. More than one when there are other brackets in it.
+pub fn requests(name: &str) -> impl Iterator<Item = &str> {
+    let inner = name.strip_suffix(']').unwrap_or_default();
+    inner.match_indices(" [").map(move |(at, bracket)| &inner[at + bracket.len()..])
+}
+
 /// Removes invisible characters and repeated spaces.
 fn clean(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -182,6 +188,16 @@ mod tests {
         let units = long.encode_utf16().count();
         assert!((199..=200).contains(&units), "{units}");
         assert!(long.ends_with('\u{1f600}'));
+    }
+
+    #[test]
+    fn on_demand_identifiers_are_found_in_a_name() {
+        let found = |name: &'static str| requests(name).collect::<Vec<_>>();
+        assert_eq!(found("Intune - 12:00 [CHG-1042]"), ["CHG-1042"]);
+        assert_eq!(found("PC [Lab] 12:00 [CHG [1042]]"), ["Lab] 12:00 [CHG [1042]", "CHG [1042]", "1042]"]);
+        for name in ["Intune - 12:00", "Intune [Lab] 12:00", "Intune[1]", "]", ""] {
+            assert!(found(name).is_empty(), "{name}");
+        }
     }
 
     #[test]

@@ -56,10 +56,11 @@ pub enum Cause {
     Age,
 }
 
-/// The owned restore points to delete, oldest first. The newest one is never deleted, whatever its age.
+/// The owned restore points to delete, oldest first. The newest one is never deleted, whatever its age. A date in the
+/// future comes from a clock that was wrong, so that restore point counts as the oldest.
 pub fn to_remove(owned: &[Owned], max_points: u32, max_age_days: u32, now: Utc) -> Vec<(Owned, Cause)> {
     let mut points = owned.to_vec();
-    points.sort_by_key(|point| (point.created, point.sequence));
+    points.sort_by_key(|point| (point.created.has_come(now), point.created, point.sequence));
     let excess = if max_points == 0 { 0 } else { points.len().saturating_sub(max_points as usize) };
     let newest = points.len().saturating_sub(1);
     let too_old = |point: &Owned| max_age_days > 0 && now.0 - point.created.0 > i64::from(max_age_days) * TICKS_PER_DAY;

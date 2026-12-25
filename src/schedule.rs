@@ -7,9 +7,6 @@ use std::fmt;
 /// The task runs every 15 minutes, a few seconds early or late. Without this margin "every 24 hours" would slip.
 const INTERVAL_TOLERANCE_MINUTES: i64 = 5;
 
-/// A last run further in the future than this means that the clock was moved back.
-const CLOCK_TOLERANCE_MINUTES: i64 = 5;
-
 /// Why a restore point is due.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -53,7 +50,7 @@ pub struct Situation<'a> {
 impl Situation<'_> {
     /// The last run, unless it is in the future: a clock moved back must not stop the schedule.
     fn last(&self) -> Option<Utc> {
-        self.last_satisfied.filter(|last| *last <= self.now.add_minutes(CLOCK_TOLERANCE_MINUTES))
+        self.last_satisfied.filter(|last| last.has_come(self.now))
     }
 }
 
@@ -132,27 +129,9 @@ fn previous_month(policy: &Policy, now: Civil) -> Civil {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::FixedZone;
+    use crate::clock::{Dst, FixedZone};
 
     const ZONE: FixedZone = FixedZone(-180);
-
-    /// Brazil until 2019: summer time ended at 24:00, when 23:00-24:00 happened twice.
-    struct Dst {
-        /// UTC instant of the change, and offsets before and after it.
-        change: Utc,
-        before: i64,
-        after: i64,
-    }
-
-    impl Zone for Dst {
-        fn to_local(&self, utc: Utc) -> Civil {
-            FixedZone(if utc < self.change { self.before } else { self.after }).to_local(utc)
-        }
-        fn to_utc(&self, local: Civil) -> Utc {
-            let first = FixedZone(self.before).to_utc(local);
-            if first < self.change { first } else { FixedZone(self.after).to_utc(local) }
-        }
-    }
 
     fn local(text: &str) -> Utc {
         crate::clock::parse_iso(text, &ZONE).unwrap_or_else(|| panic!("{text}"))

@@ -36,6 +36,7 @@ If the Intune admin center does not accept the `.intunewin` file, make your own 
 
 - **The device is not woken up.** A restore point that was due while the device was asleep or off is created when it comes back.
 - **Times are local.** 12:00 is the noon of each device.
+- **Some restore points can be left behind.** After the device is turned off during a creation, or after someone goes back to a restore point, the engine finds its restore points again [by their names](Architecture#which-restore-points-are-its-own). The ones that it does not recognize stay until Windows deletes them.
 - **Not proof against administrators.** Whoever administers the device can stop it or delete restore points.
 - **Not signed.** See [what this means](Security-Model#the-program-is-not-signed).
 - **One language per tenant.** Intune keeps one ADML for each ADMX. The program, its log and its events are in English.

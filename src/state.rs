@@ -23,14 +23,16 @@ pub const LAST_CREATED_NAME: &str = "LastCreatedName";
 pub const LAST_CREATED_TIME: &str = "LastCreatedTime";
 pub const LAST_CREATED_SEQUENCE: &str = "LastCreatedSequence";
 pub const LAST_ON_DEMAND_ID: &str = "LastOnDemandId";
+/// When the engine last asked Windows for a restore point. Written before, so that the registry inside that restore point
+/// has it too.
+pub const LAST_ATTEMPT: &str = "LastAttempt";
 pub const CONSECUTIVE_FAILURES: &str = "ConsecutiveFailures";
 pub const LAST_FAILURE: &str = "LastFailure";
 pub const LAST_MAINTENANCE: &str = "LastMaintenance";
+/// Until then the limits of the policy delete nothing. Written after someone went back to a restore point.
+pub const KEEP_ALL_UNTIL: &str = "KeepAllUntil";
 pub const POLICY_FINGERPRINT: &str = "PolicyFingerprint";
 pub const OWNED_RESTORE_POINTS: &str = "OwnedRestorePoints";
-/// The restore point being created: its name and time, and its on-demand identifier. When a run ends before it finds the
-/// restore point, the value stays, and the next runs look for it until they find it or create another one.
-pub const PENDING_RESTORE_POINT: &str = "PendingRestorePoint";
 /// Original `SystemRestorePointCreationFrequency` while a restore point is being created.
 pub const SAVED_FREQUENCY: &str = "SavedCreationFrequency";
 pub const INSTALLED_VERSION: &str = "InstalledVersion";

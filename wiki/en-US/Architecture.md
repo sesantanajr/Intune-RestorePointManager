@@ -30,18 +30,22 @@ A service would stay in memory all day to work for a few seconds. The task takes
 2. **Is it on?** Without the policy it ends here, and also on Windows Server or when a Windows policy turns System Restore off.
 3. **Is a restore point due?** On demand first, then the [schedule](Frequency-and-Schedule). If one is due in the next minutes, the engine waits for it.
 4. **Is this a good moment?** It waits 5 minutes after a start of Windows, for Windows Installer, for AC power and for free space, and it waits longer after each failure.
-5. **Is there a recent one?** If the policy says so, a recent restore point of any origin counts.
+5. **Is there one already?** If its own restore point for this time is already there, it only adds it to its list. If the policy says so, a recent restore point of any origin also counts.
 6. **Create.** It turns System Protection on and sets the disk limit when the policy asks for it, and calls the System Restore API of Windows (`SRSetRestorePointW`).
 7. **Verify.** Windows can answer *success* without creating anything, and it shows a new restore point only a second or two later. The engine looks for it for up to a minute, and only then reports `Created`, or a failure.
 8. **Delete old ones**, but only its own.
 
 ## Which restore points are its own
 
-After each creation the engine records the sequence number, the time and the name of the restore point. It only deletes a restore point when all three are the same. A sequence number is not enough, because Windows can start counting again.
+After each creation the engine records the sequence number, the time and the name of the restore point. It only deletes a restore point when all three are the same. The number alone is not enough, because Windows can start counting again. And if a restore point of another program has the same number, both stay, because Windows deletes by number.
 
-It writes down the name before it starts. If the device is turned off in the middle, or if Windows is slow to show the restore point, the next check finds it instead of creating another one. The same happens after someone goes back to a restore point, which also takes the registry back: the engine recognizes that restore point, and the newer ones that Windows keeps, by their names.
+This list can miss some restore points: the device was turned off during a creation, Windows was slow to show the new one, the app was installed again, or someone went back to a restore point, which also takes the registry back. So before each creation the engine looks for restore points that have the type of the policy and exactly the name that the policy gives for the moment of their creation. It adds them to the list, and if one of them is the one that is due, it does not create another.
 
-When it replaces version 1.0 it also takes over the restore points of that version. They are the ones in its list, and the ones whose name is exactly what the policy gives for the moment of their creation.
+It cannot recognize the ones from `create --name`, the ones made with another name template or type, and the ones whose name [does not have the time](Restore-Point-Name#keep-the-time-in-the-name). When the list misses one of these, it stays on the device, but does not count for the maximum number and age.
+
+After someone goes back to a restore point, the policy in the registry can be old too. When the engine notices this, it deletes nothing for 6 hours, so that Intune can send the current policy first.
+
+When it replaces version 1.0, it takes over the restore points of that version in the same way, and also the ones in its list.
 
 ## The 24-hour limit
 

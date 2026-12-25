@@ -14,6 +14,11 @@ const DAYS_1601_TO_1970: i64 = 134_774;
 pub struct Utc(pub i64);
 
 impl Utc {
+    /// Whether this moment has come. A clock that was wrong leaves times in the future; a few minutes are normal.
+    pub fn has_come(self, now: Self) -> bool {
+        self <= now.add_minutes(5)
+    }
+
     pub fn add_minutes(self, minutes: i64) -> Self {
         Self(self.0.saturating_add(minutes.saturating_mul(TICKS_PER_MINUTE)))
     }
@@ -151,6 +156,27 @@ impl Zone for FixedZone {
 
     fn to_utc(&self, local: Civil) -> Utc {
         Utc(local.as_ticks() - self.0 * TICKS_PER_MINUTE)
+    }
+}
+
+/// A zone in which daylight saving time begins or ends.
+#[cfg(test)]
+pub struct Dst {
+    /// UTC instant of the change, and offsets before and after it.
+    pub change: Utc,
+    pub before: i64,
+    pub after: i64,
+}
+
+#[cfg(test)]
+impl Zone for Dst {
+    fn to_local(&self, utc: Utc) -> Civil {
+        FixedZone(if utc < self.change { self.before } else { self.after }).to_local(utc)
+    }
+
+    fn to_utc(&self, local: Civil) -> Utc {
+        let first = FixedZone(self.before).to_utc(local);
+        if first < self.change { first } else { FixedZone(self.after).to_utc(local) }
     }
 }
 

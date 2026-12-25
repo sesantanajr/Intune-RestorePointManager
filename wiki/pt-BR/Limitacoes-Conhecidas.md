@@ -36,6 +36,7 @@ Se o centro de administração do Intune não aceitar o arquivo `.intunewin`, ge
 
 - **O dispositivo não é acordado.** Um ponto previsto para quando o dispositivo estava em suspensão ou desligado é criado quando ele volta.
 - **Os horários são locais.** 12:00 é o meio-dia de cada dispositivo.
+- **Alguns pontos podem ficar para trás.** Depois que o dispositivo é desligado durante uma criação, ou que alguém volta para um ponto, o motor encontra de novo os próprios pontos [pelo nome](Arquitetura#quais-pontos-são-dele). Os que ele não reconhece ficam até o Windows apagá-los.
 - **Não resiste a administradores.** Quem administra o dispositivo pode parar o motor ou apagar pontos.
 - **Não é assinado.** Veja [o que isso significa](Modelo-de-Seguranca#o-programa-não-é-assinado).
 - **Um idioma por tenant.** O Intune guarda um ADML para cada ADMX. O programa, o log e os eventos são em inglês.
