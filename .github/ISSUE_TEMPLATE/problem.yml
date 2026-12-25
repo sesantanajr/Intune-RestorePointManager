@@ -1,0 +1,44 @@
+name: Problem / Problema
+description: Something does not work. / Algo não funciona.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Portuguese. Remove names of people, devices and companies before you send. /
+        Em inglês ou português. Remova nomes de pessoas, dispositivos e empresas antes de enviar.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / O que aconteceu e o que você esperava?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Output of `RestorePointManager.exe diagnose` / Saída de `RestorePointManager.exe diagnose`
+      description: In an elevated prompt. / Em um prompt elevado.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `RestorePointManager.exe status` / Saída de `RestorePointManager.exe status`
+      render: text
+  - type: dropdown
+    id: installed
+    attributes:
+      label: How was it installed? / Como foi instalado?
+      options:
+        - Intune, Win32 app
+        - Intune, platform script or Remediation / script de plataforma ou correção
+        - MSI
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log / Últimas linhas do log
+      description: "%SystemRoot%\\Logs\\RestorePointManager\\RestorePointManager.log"
+      render: text

@@ -5,7 +5,7 @@
 **Start**
 * [Home](Home)
 * [Requirements](Requirements)
-* [**Intune deployment step by step**](Intune-Deployment-Step-by-Step)
+* [**Deployment with Intune, step by step**](Intune-Deployment-Step-by-Step)
 
 **Configure**
 * [Policy reference](Policy-Reference)
@@ -16,16 +16,18 @@
 **Verify and operate**
 * [Verifying a device](Verifying-a-Device)
 * [Troubleshooting](Troubleshooting)
-* [Engine deployment options](Engine-Deployment-Options)
+* [Command line](Command-Line)
 * [Upgrade and uninstall](Upgrade-and-Uninstall)
 * [FAQ](FAQ)
 
 **Reference**
+* [Ways to install](Engine-Deployment-Options)
+* [Intune ADMX import](Intune-ADMX-Import)
+* [Group Policy](Group-Policy-Deployment)
 * [Architecture](Architecture)
 * [Security model](Security-Model)
 * [Known limitations](Known-Limitations)
-* [Intune ADMX import](Intune-ADMX-Import)
-* [Group Policy deployment](Group-Policy-Deployment)
+* [Why Rust](Why-Rust)
 * [Building from source](Building-from-Source)
 
 ### Português (Brasil)
@@ -33,7 +35,7 @@
 **Começar**
 * [Início](Inicio)
 * [Requisitos](Requisitos)
-* [**Implantação no Intune passo a passo**](Implantacao-no-Intune-Passo-a-Passo)
+* [**Implantação com o Intune, passo a passo**](Implantacao-no-Intune-Passo-a-Passo)
 
 **Configurar**
 * [Referência das políticas](Referencia-das-Politicas)
@@ -44,14 +46,16 @@
 **Conferir e operar**
 * [Conferindo um dispositivo](Conferindo-um-Dispositivo)
 * [Solução de problemas](Solucao-de-Problemas)
-* [Opções de instalação do motor](Opcoes-de-Instalacao-do-Motor)
+* [Linha de comando](Linha-de-Comando)
 * [Atualização e desinstalação](Atualizacao-e-Desinstalacao)
 * [Perguntas frequentes](Perguntas-Frequentes)
 
 **Referência**
+* [Formas de instalar](Opcoes-de-Instalacao-do-Motor)
+* [Importação do ADMX no Intune](Importacao-do-ADMX-no-Intune)
+* [Diretiva de Grupo (GPO)](Implantacao-por-GPO)
 * [Arquitetura](Arquitetura)
 * [Modelo de segurança](Modelo-de-Seguranca)
 * [Limitações conhecidas](Limitacoes-Conhecidas)
-* [Importação do ADMX no Intune](Importacao-do-ADMX-no-Intune)
-* [Implantação por GPO](Implantacao-por-GPO)
+* [Por que Rust](Por-que-Rust)
 * [Compilando o código](Compilando-o-Codigo)

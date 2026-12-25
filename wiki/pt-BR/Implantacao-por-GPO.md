@@ -1,29 +1,64 @@
 [English](Group-Policy-Deployment) · **Português (Brasil)**
 
-# Implantação por GPO
+# Implantação por Diretiva de Grupo
 
-O mesmo ADMX funciona na Política de Grupo do Active Directory.
+O mesmo ADMX e o mesmo MSI funcionam com o Active Directory.
 
-1. Copie os modelos para o Central Store:
-   * `policies/RestorePointManager.admx` → `\\<domínio>\SYSVOL\<domínio>\Policies\PolicyDefinitions\`
-   * `policies/pt-BR/RestorePointManager.adml` → `...\PolicyDefinitions\pt-BR\`
-   * `policies/en-US/RestorePointManager.adml` → `...\PolicyDefinitions\en-US\` (sempre copie o en-US também: é o idioma de reserva dos editores)
-2. No Gerenciamento de Política de Grupo, edite uma GPO vinculada à OU dos computadores: **Configuração do Computador** > **Políticas** > **Modelos Administrativos** > **Jornada 365** > **Pontos de Restauração**.
-3. Configure as políticas conforme a [Referência das políticas](Referencia-das-Politicas).
-4. Instale o motor com um **script de inicialização** do computador (aba PowerShell) que execute `Install-RestorePointManager.ps1`, ou com sua ferramenta de distribuição, como SYSTEM, em 64 bits.
+## 1. Copie as políticas para o Repositório Central
 
-Não use `policies/intune-pt-BR/` no Central Store: é uma cópia do ADML pt-BR só para o campo de upload do Intune.
+Da pasta `policies` do [zip](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) para `\\<domínio>\SYSVOL\<domínio>\Policies\PolicyDefinitions`:
 
-## Teste local sem domínio
+| Arquivo | Pasta |
+| --- | --- |
+| `RestorePointManager.admx` | `PolicyDefinitions` |
+| `pt-BR\RestorePointManager.adml` | `PolicyDefinitions\pt-BR`, para consoles em português |
+| `en-US\RestorePointManager.adml` | `PolicyDefinitions\en-US` |
 
-Em um único dispositivo você pode gravar os valores direto (PowerShell elevado) para testar o motor:
+Sem um Repositório Central, use `C:\Windows\PolicyDefinitions` no computador em que você edita as políticas. Não copie a pasta `extras`: ela é só para o Intune.
 
-```powershell
-$k = 'HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager'
-New-Item $k -Force | Out-Null
-New-ItemProperty $k -Name Enabled -Value 1 -PropertyType DWord -Force | Out-Null
-New-ItemProperty $k -Name EnsureSystemProtection -Value 1 -PropertyType DWord -Force | Out-Null
-New-ItemProperty $k -Name MaxStoragePercent -Value 10 -PropertyType DWord -Force | Out-Null
+**Já usa a versão 1.0?** Troque os arquivos. As GPOs mantêm as configurações e mostram as políticas novas.
+
+## 2. Crie a GPO
+
+1. No **Gerenciamento de Política de Grupo**, crie uma GPO e vincule-a à unidade organizacional dos computadores.
+2. Edite: **Configuração do Computador** > **Políticas** > **Modelos Administrativos** > **Jornada 365** > **Pontos de Restauração**.
+3. Habilite **Ativar pontos de restauração agendados** e as outras políticas que você quiser. A [referência das políticas](Referencia-das-Politicas) explica cada uma, e há [combinações prontas](Perfis-de-Referencia).
+
+## 3. Instale o MSI
+
+Com a ferramenta que você já tem, como o Configuration Manager:
+
+```text
+msiexec /i RestorePointManager-x64.msi /qn
 ```
 
-Valores gravados à mão são sobrescritos na próxima vez que o Intune ou a GPO aplicar uma política nessa chave.
+Sem uma ferramenta, use a mesma GPO:
+
+1. Copie o MSI para um compartilhamento que *Computadores do Domínio* possam ler.
+2. **Configuração do Computador** > **Políticas** > **Configurações de Software** > **Instalação de software** > **Novo** > **Pacote**. Digite o caminho de rede completo, como `\\servidor\compartilhamento\RestorePointManager-x64.msi`, em vez de procurar em uma pasta local, e escolha **Atribuído**.
+3. Os computadores o instalam na próxima vez que iniciarem. Dispositivos ARM precisam de outra GPO, com o MSI ARM64.
+
+Os testes automáticos do projeto instalam o MSI com o `msiexec`. Experimente a instalação de software da Diretiva de Grupo primeiro em um computador.
+
+## 4. Confira um computador
+
+```powershell
+gpupdate /target:computer
+& "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe" status
+```
+
+A página [conferindo um dispositivo](Conferindo-um-Dispositivo) explica o resultado.
+
+## Teste sem domínio
+
+Em um computador de teste, instale o MSI e abra o **Editor de Política de Grupo Local** (`gpedit.msc`), depois de copiar o ADMX e o ADML para `C:\Windows\PolicyDefinitions`. Ou grave os valores direto, em um PowerShell elevado:
+
+```powershell
+$key = 'HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager'
+New-Item $key -Force | Out-Null
+Set-ItemProperty $key Enabled 1 -Type DWord
+Set-ItemProperty $key EnsureSystemProtection 1 -Type DWord
+Set-ItemProperty $key MaxStoragePercent 10 -Type DWord
+```
+
+Para terminar o teste, apague a chave: `Remove-Item $key`.

@@ -2,35 +2,48 @@
 
 # Frequency and schedule
 
-![Frequency examples](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/schedule-examples-en.png)
+![Examples of frequency](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/schedule-examples-en.png)
 
-The scheduled task checks **5 minutes after startup and every 15 minutes**. At each check the engine compares the policy with `LastSatisfied`, the last time the schedule was met (a restore point created, or skipped because a recent one existed). All times are the **device's local time**.
-
-| Frequency | Due when | Example |
+| Frequency | When | Example |
 | --- | --- | --- |
-| Every N hours (1) | At least N hours (minus a 5-minute tolerance) since the last one | `IntervalHours = 6` → about 4 per day while the device is on |
-| Daily (2) | The most recent *Time of day* has passed and nothing was created since then | `12:00` → one per day, at the first check after noon |
-| Weekly (3) | The most recent *Day of the week* + *Time of day* has passed | Monday `08:00` → one per week |
-| Monthly (4) | The most recent *Day of the month* + *Time of day* has passed | Day 31 → 31st, or the last day in shorter months |
-| At every startup (5) | The device booted after the last one | One after each restart or full boot |
+| Every N hours | N hours after the last one | 6 hours: about four a day while the device is on |
+| Daily | Every day at the *Time of day* | 12:00 |
+| Weekly | On the *Day of the week* at the *Time of day* | Monday at 08:00 |
+| Monthly | On the *Day of the month* at the *Time of day* | Day 31: on the last day in shorter months |
+| At every startup | Once after each start of Windows | Every morning, on devices that are turned off at night |
 
-*Also create at every startup* adds the startup rule to any frequency.
+*Also create at every startup* adds the last rule to any other frequency. All times are in the local time of the device.
 
-## Catch-up
+## The first restore point
 
-If the device is off or asleep at the scheduled time, the restore point is created at the **first check after it comes back** (5 minutes after startup or the next 15-minute check). Only **one** restore point is created, however many slots were missed.
+It is created as soon as the device has the app and the policy, whatever the schedule says. This way you can see that the deployment works. From then on, the schedule applies: a device that installs the app in the morning also creates the restore point of 12:00 on that day.
 
-## First run
+## A device that was off
 
-The engine's first check after the policy arrives creates a restore point (the log says `Restore point due: FirstRun.`), so you can confirm the deployment right away. It still respects the conditions: on battery or with a recent restore point you get `WaitingForACPower` or `SkippedRecentRestorePoint` first. On a daily schedule installed in the morning, the 12:00 slot of the same day creates a second one; from then on it follows the schedule.
+If the device is off or asleep at the scheduled time, the restore point is created when it comes back, and only once, no matter how many it missed. The engine does not wake devices.
 
-## Precision
+After a start of Windows the engine waits 5 minutes, so that it does not slow down the sign-in.
 
-* Up to 15 minutes late (the check interval), plus the time the device takes to wake.
-* The Windows 24-hour limit between restore points is lifted only for the engine's own call, so intervals shorter than 24 hours work. See [Architecture](Architecture#the-windows-24-hour-limit).
-* **Fast Startup**: *Shut down* with Fast Startup on resumes a hibernated kernel and is not a new boot. *At every startup* counts restarts and full boots only.
-* Changing the clock backwards does not block the schedule: a `LastSatisfied` in the future is ignored.
+## Exact time
 
-## Choosing a frequency
+The scheduled task runs every 15 minutes. When a restore point is due before the next run, the engine waits for that moment. 12:07 means 12:07.
 
-Ready combinations for offices, laptops, IT devices, kiosks and monthly patching are in [Reference profiles](Reference-Profiles).
+A restore point can still be late when:
+
+- the device is asleep or was just started;
+- another installation is running. The engine waits up to 10 minutes for Windows Installer to finish;
+- one of the [conditions](Policy-Reference#conditions-for-creating-restore-points) is not met;
+- the last attempt failed. The engine waits 15 minutes, then 30, and up to 6 hours. A restart or a change of the policy ends the wait.
+
+## What counts as a startup
+
+A restart, a start after a shutdown, and also a start with **Fast Startup**, in which Windows only resumes its kernel from the disk. Waking up from sleep or hibernation does not count.
+
+## Less than 24 hours apart
+
+Windows ignores a new restore point when the last one is less than 24 hours old. The engine lifts this limit only while it creates its own, and then puts the original value back. So *Every N hours* works with any number of hours, and other programs do not notice. See [the 24-hour limit](Architecture#the-24-hour-limit).
+
+## Clock changes
+
+- Daylight saving time: the schedule follows the clock of the device. An hour that happens twice does not create two restore points.
+- A clock that is moved back does not stop the schedule.

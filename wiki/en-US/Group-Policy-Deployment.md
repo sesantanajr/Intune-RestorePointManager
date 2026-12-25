@@ -2,28 +2,63 @@
 
 # Group Policy deployment
 
-The same ADMX works in Active Directory Group Policy.
+The same ADMX and the same MSI work with Active Directory.
 
-1. Copy the templates to the Central Store:
-   * `policies/RestorePointManager.admx` → `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions\`
-   * `policies/en-US/RestorePointManager.adml` → `...\PolicyDefinitions\en-US\`
-   * `policies/pt-BR/RestorePointManager.adml` → `...\PolicyDefinitions\pt-BR\` (optional, Portuguese editors)
-2. In the Group Policy Management Console, edit a GPO linked to the computers' OU: **Computer Configuration** > **Policies** > **Administrative Templates** > **Jornada 365** > **Restore Point Manager**.
-3. Configure the policies as described in the [Policy reference](Policy-Reference).
-4. Install the engine with a computer **startup script** (PowerShell tab) that runs `Install-RestorePointManager.ps1`, or with your software distribution tool, as SYSTEM, in 64-bit.
+## 1. Copy the policies to the Central Store
 
-Do not use `policies/intune-pt-BR/` in the Central Store: it is a copy of the pt-BR ADML only for the Intune upload slot.
+From the folder `policies` of the [zip](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) to `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`:
 
-## Local test without a domain
+| File | Folder |
+| --- | --- |
+| `RestorePointManager.admx` | `PolicyDefinitions` |
+| `en-US\RestorePointManager.adml` | `PolicyDefinitions\en-US` |
+| `pt-BR\RestorePointManager.adml` | `PolicyDefinitions\pt-BR`, for consoles in Portuguese |
 
-On a single device you can write the policy values directly (elevated PowerShell) to try the engine:
+Without a Central Store, use `C:\Windows\PolicyDefinitions` on the computer where you edit the policies. Do not copy the folder `extras`: it is only for Intune.
 
-```powershell
-$k = 'HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager'
-New-Item $k -Force | Out-Null
-New-ItemProperty $k -Name Enabled -Value 1 -PropertyType DWord -Force | Out-Null
-New-ItemProperty $k -Name EnsureSystemProtection -Value 1 -PropertyType DWord -Force | Out-Null
-New-ItemProperty $k -Name MaxStoragePercent -Value 10 -PropertyType DWord -Force | Out-Null
+**Coming from version 1.0?** Replace the files. The GPOs keep their settings and show the new policies.
+
+## 2. Create the GPO
+
+1. In **Group Policy Management**, create a GPO and link it to the organizational unit of the computers.
+2. Edit it: **Computer Configuration** > **Policies** > **Administrative Templates** > **Jornada 365** > **Restore Point Manager**.
+3. Enable **Turn on scheduled restore points** and the other policies that you want. The [policy reference](Policy-Reference) explains each one, and there are [ready combinations](Reference-Profiles).
+
+## 3. Install the MSI
+
+With the tool that you already have, such as Configuration Manager:
+
+```text
+msiexec /i RestorePointManager-x64.msi /qn
 ```
 
-Values written by hand are overwritten the next time Intune or Group Policy applies a policy to that key.
+Without a tool, use the same GPO:
+
+1. Copy the MSI to a file share that *Domain Computers* can read.
+2. **Computer Configuration** > **Policies** > **Software Settings** > **Software installation** > **New** > **Package**. Type the full network path, such as `\\server\share\RestorePointManager-x64.msi`, instead of browsing to a local folder, and choose **Assigned**.
+3. The computers install it the next time they start. ARM devices need another GPO, with the ARM64 MSI.
+
+The automated tests of the project install the MSI with `msiexec`. Try the software installation of Group Policy on one computer first.
+
+## 4. Check a computer
+
+```powershell
+gpupdate /target:computer
+& "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe" status
+```
+
+[Verifying a device](Verifying-a-Device) explains the result.
+
+## Test without a domain
+
+On a test computer, install the MSI and open the **Local Group Policy Editor** (`gpedit.msc`), after you copy the ADMX and the ADML to `C:\Windows\PolicyDefinitions`. Or write the values directly, in an elevated PowerShell:
+
+```powershell
+$key = 'HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager'
+New-Item $key -Force | Out-Null
+Set-ItemProperty $key Enabled 1 -Type DWord
+Set-ItemProperty $key EnsureSystemProtection 1 -Type DWord
+Set-ItemProperty $key MaxStoragePercent 10 -Type DWord
+```
+
+To finish the test, delete the key: `Remove-Item $key`.

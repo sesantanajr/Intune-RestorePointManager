@@ -2,44 +2,43 @@
 
 # Importação do ADMX no Intune
 
-Os *Modelos Administrativos importados* do Intune (ingestão de ADMX personalizado) permitem enviar o seu próprio par ADMX/ADML e configurá-lo como qualquer Modelo Administrativo nativo.
+As etapas, com prints, estão na [parte 1 do passo a passo](Implantacao-no-Intune-Passo-a-Passo#parte-1-importar-as-políticas). Esta página tem os detalhes.
 
-## Qual ADML enviar
+## Qual ADML escolher
 
-O Intune aceita **um ADML**, no campo *ADML file for the default language* (en-US). O **conteúdo** desse ADML decide o idioma das configurações no portal:
+O ADMX diz quais configurações existem. O ADML tem os textos delas e, por isso, decide o idioma das configurações no centro de administração do Intune:
 
-| Configurações no portal em | Envie |
+| Idioma | ADML |
 | --- | --- |
-| Português (Brasil) | `policies/intune-pt-BR/RestorePointManager.adml` |
-| Inglês | `policies/en-US/RestorePointManager.adml` |
+| Português (Brasil) | `policies\pt-BR\RestorePointManager.adml` |
+| Inglês | `policies\en-US\RestorePointManager.adml` |
 
-Os dois gravam exatamente os mesmos valores no registro. Dá para trocar depois: apague a importação (só quando nenhum perfil a usa) e importe de novo com o outro ADML.
+O Intune guarda **um** ADML para cada ADMX e sempre o chama de *en-US*, seja qual for o idioma. O idioma não muda nada nos dispositivos.
 
-Os passos com prints estão em [Implantação no Intune passo a passo, parte 1](Implantacao-no-Intune-Passo-a-Passo#parte-1-importar-o-admx).
+## Qual ADMX escolher
 
-## Por que este ADMX importa sem erro
+| Tenant | Importe |
+| --- | --- |
+| Novo | `policies\RestorePointManager.admx`: todas as políticas |
+| Já tem o ADMX da versão 1.0, com perfis | `policies\extras\RestorePointManagerExtras.admx`: só as [cinco políticas novas](Atualizacao-e-Desinstalacao#as-políticas-novas) |
 
-O Intune rejeita muitos ADMX. Este foi feito para as regras dele:
+## Limites do Intune
 
-* **Autocontido**: sem referências `<using>` ao `Windows.admx` e com a própria definição de `supportedOn`. Nada precisa ser importado antes.
-* **Caminho de registro permitido**: o Intune bloqueia ADMX que gravam em `SOFTWARE\Policies\Microsoft\*` ou `SOFTWARE\Microsoft\*`; este grava só em `SOFTWARE\Policies\Jornada365\RestorePointManager\`.
-* Namespace único `Jornada365.Policies.RestorePointManager` e prefixo `j365rp`.
-* Validado por uma importação real (status **Available**) e pelos testes estáticos no CI.
+A importação é um [recurso em versão prévia do Intune](https://learn.microsoft.com/intune/device-configuration/settings-catalog/import-custom-admx-templates):
+
+- Até 20 arquivos ADMX por tenant, de até 1 MB cada.
+- Um ADMX importado não pode ser atualizado. É preciso apagá-lo, junto com os perfis que o usam, e importar de novo.
+- As configurações ficam em **Templates** > **Imported Administrative templates**. Elas não aparecem no catálogo de configurações.
+
+Estes arquivos não precisam de nenhum outro ADMX e só usam os tipos de configuração que o Intune aceita.
 
 ## Erros na importação
 
-| Sintoma | Causa | Correção |
+| O que você vê | Causa | Solução |
 | --- | --- | --- |
-| *Upload failed* logo após importar | Outro arquivo ou um ADMX editado | Use os arquivos da release sem alteração; o ADML precisa ser da mesma versão do ADMX |
-| Erro dizendo que o namespace ou o arquivo já existe | Uma importação anterior deste ADMX | Atualize a importação existente ou apague-a (só quando nenhum perfil a usa) |
-| As configurações não aparecem em **Imported Administrative templates** | A importação ainda está *In progress* | Clique em **Refresh** até ficar **Available** |
-| Não consigo apagar a importação | Um perfil a usa | Apague ou edite o perfil antes |
-
-## Atualizando para uma nova versão do ADMX
-
-As releases mantêm o ADMX compatível sempre que possível, então a maioria das atualizações muda só os scripts. Quando uma release muda o ADMX:
-
-* Se o portal mostrar a ação **Replace** na importação **RestorePointManager.admx**, use-a: os perfis mantêm os valores das configurações que continuam existindo.
-* Caso contrário, o Intune só apaga uma importação que nenhum perfil usa: anote os valores do perfil, apague o perfil, apague a importação, importe os arquivos novos e crie o perfil de novo.
-
-O [changelog](https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/CHANGELOG.md) informa quando o ADMX mudou.
+| *Upload failed*, com uma mensagem sobre o namespace ou sobre configurações que já existem | Este ADMX, ou a versão 1.0 dele, já foi importado | Fique com o que você tem e adicione o [arquivo extra](Atualizacao-e-Desinstalacao#as-políticas-novas), ou apague-o e importe de novo |
+| *Upload failed*, por outro motivo | O ADMX e o ADML são de versões diferentes, ou foram alterados à mão | Pegue os dois do mesmo zip, sem alterações |
+| O status fica em *In progress* | O Intune ainda está trabalhando | Espere alguns minutos e selecione **Refresh** |
+| As configurações não aparecem em um perfil novo | A importação ainda não está *Available*, ou você está no catálogo de configurações | Espere, e escolha **Templates** > **Imported Administrative templates** |
+| Não é possível apagar o ADMX | Um perfil o usa | Apague antes o perfil |
+| A importação não é possível, ou o botão está desabilitado | A sua função não permite | *Policy and Profile Manager* ou *Intune Administrator* |

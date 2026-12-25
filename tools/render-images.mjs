@@ -1,6 +1,6 @@
 // Renders the SVG files of the repository to PNG, and the application icon to ICO.
 //
-//   node tools/render-images.mjs [filter]
+//   node tools/render-images.mjs [part of a file or folder name]
 //
 // Needs Node.js 22 or later and Google Chrome or Microsoft Edge (or the path of a Chromium browser in CHROME).
 // The PNG and ICO files are committed, so only whoever changes an image runs this.
@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,7 +108,7 @@ function ico(images) {
 const svgs = (folder) => (existsSync(folder) ? readdirSync(folder) : [])
   .filter((name) => name.endsWith('.svg')).map((name) => join(folder, name));
 const jobs = [...svgs(branding), ...svgs(join(root, 'docs', 'images', 'diagrams'))]
-  .filter((path) => basename(path).includes(process.argv[2] ?? ''));
+  .filter((path) => relative(root, path).includes(process.argv[2] ?? ''));
 
 try {
   for (const path of jobs) {

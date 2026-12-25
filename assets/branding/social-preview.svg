@@ -27,15 +27,15 @@
   <g font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" text-anchor="middle">
     <text x="640" y="262" font-size="20" fill="#5EEAD4" font-weight="600" letter-spacing="3">JORNADA 365 · MICROSOFT INTUNE</text>
     <text x="640" y="322" font-size="58" fill="#FFFFFF" font-weight="700">Restore Point Manager</text>
-    <text x="640" y="370" font-size="25" fill="#CFE3EE">Scheduled Windows restore points configured only by ADMX/ADML</text>
+    <text x="640" y="370" font-size="25" fill="#CFE3EE">Scheduled Windows restore points, configured by policy</text>
   </g>
   <g font-family="Segoe UI, Noto Sans, Liberation Sans, Arial, sans-serif" font-size="19" font-weight="600" text-anchor="middle">
     <rect x="120" y="440" width="220" height="80" rx="14" fill="#14B8A6" fill-opacity="0.14" stroke="#14B8A6" stroke-opacity="0.6"/>
-    <text x="230" y="474" fill="#FFFFFF">Intune profile</text><text x="230" y="500" fill="#99F6E4" font-size="15" font-weight="400">imported ADMX</text>
+    <text x="230" y="474" fill="#FFFFFF">Intune or GPO</text><text x="230" y="500" fill="#99F6E4" font-size="15" font-weight="400">ADMX policies</text>
     <rect x="400" y="440" width="220" height="80" rx="14" fill="#14B8A6" fill-opacity="0.14" stroke="#14B8A6" stroke-opacity="0.6"/>
-    <text x="510" y="474" fill="#FFFFFF">Registry</text><text x="510" y="500" fill="#99F6E4" font-size="15" font-weight="400">HKLM\…\Policies</text>
+    <text x="510" y="474" fill="#FFFFFF">Win32 app</text><text x="510" y="500" fill="#99F6E4" font-size="15" font-weight="400">MSI, x64 and ARM64</text>
     <rect x="680" y="440" width="220" height="80" rx="14" fill="#14B8A6" fill-opacity="0.14" stroke="#14B8A6" stroke-opacity="0.6"/>
-    <text x="790" y="474" fill="#FFFFFF">Scheduled task</text><text x="790" y="500" fill="#99F6E4" font-size="15" font-weight="400">native, as SYSTEM</text>
+    <text x="790" y="474" fill="#FFFFFF">Scheduled task</text><text x="790" y="500" fill="#99F6E4" font-size="15" font-weight="400">native engine, in Rust</text>
     <rect x="960" y="440" width="220" height="80" rx="14" fill="#14B8A6" fill-opacity="0.30" stroke="#5EEAD4"/>
     <text x="1070" y="474" fill="#FFFFFF">Restore point</text><text x="1070" y="500" fill="#99F6E4" font-size="15" font-weight="400">Intune - date time</text>
     <g stroke="#5EEAD4" stroke-width="3" fill="#5EEAD4">

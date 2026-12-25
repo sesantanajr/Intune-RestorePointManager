@@ -1,31 +1,45 @@
 **English** · [Português (Brasil)](Inicio)
 
-![Intune Restore Point Manager](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/assets/branding/hero-banner.png)
+![Restore Point Manager](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/assets/branding/hero-banner.png)
 
 # Intune Restore Point Manager
 
-Intune Restore Point Manager creates **Windows System Restore points on a schedule** on devices managed with Microsoft Intune (or Group Policy). Everything is configured through an **ADMX/ADML policy**: the restore point name with date and time, the frequency, System Protection, retention and the conditions. No third-party software is installed: a built-in Windows scheduled task runs the built-in Windows PowerShell and calls the native System Restore API.
+Restore Point Manager creates **Windows restore points on a schedule**, on the devices that you manage with Microsoft Intune or Group Policy. When a driver, an update or a configuration breaks a device, there is a recent restore point to go back to.
 
-The current version is 1.0.0 (see the [changelog](https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/CHANGELOG.md)). MIT licensed, created for the [Jornada 365](https://jornada365.cloud) community. Not affiliated with Microsoft.
+You decide everything in **ADMX policies**: the name, the schedule, how much disk to use, how many restore points to keep and when not to create one. A small native program on each device reads the policies and does the work.
 
 ## Start here
 
 1. [Requirements](Requirements): what the devices and the tenant need.
-2. [**Intune deployment step by step**](Intune-Deployment-Step-by-Step): import the ADMX, create the profile, install the engine. Every step has a screenshot.
-3. [Policy reference](Policy-Reference): what each setting does, its values and its registry value.
-4. [Verifying a device](Verifying-a-Device): how to prove it works on a pilot device.
+2. [**Intune deployment step by step**](Intune-Deployment-Step-by-Step): policies, profile, app and pilot, click by click.
+3. [Policy reference](Policy-Reference): what each setting does.
+4. [Verifying a device](Verifying-a-Device): how to know that it works.
 
-## How it works in one picture
+Coming from version 1.0? Your profiles keep working. See [how to upgrade](Upgrade-and-Uninstall#from-version-10).
 
-![Architecture](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/architecture-en.png)
+## Downloads
 
-The profile writes the policy to `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager`. A scheduled task runs the engine as SYSTEM five minutes after startup and every 15 minutes. The engine reads the policy, decides whether a restore point is due and creates it with the resolved name. See [Architecture](Architecture).
+| File | Use it for |
+| --- | --- |
+| **[RestorePointManager-x64.intunewin](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/RestorePointManager-x64.intunewin)** | Intune Win32 app, for Intel and AMD devices |
+| **[RestorePointManager-arm64.intunewin](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/RestorePointManager-arm64.intunewin)** | Intune Win32 app, for ARM devices |
+| [RestorePointManager-x64.msi](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/RestorePointManager-x64.msi) · [RestorePointManager-arm64.msi](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/RestorePointManager-arm64.msi) | Other deployment tools, or a single device |
+| [Intune-RestorePointManager.zip](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) | Everything: installers, ADMX and ADML policies, and scripts |
 
-## Safety in one minute
+The other files, the hashes and the release notes are in the [latest release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest).
 
-* Without the policy enabled, the engine does nothing (`NotEnabled`).
-* It never removes restore points created by Windows, by installers or by other tools: retention only touches the ones it created itself.
-* It respects the Windows policy that turns System Restore off (`DisableSR`).
-* The Windows 24-hour limit between restore points is lifted only during the engine's own call and restored right after.
-* No network access, no downloads, no agent service: one script, one scheduled task, one registry key.
-* A restore point is not a backup. It covers system files, drivers, programs and the registry, not user documents.
+## How it works
+
+![The Intune profile writes the policy to the registry, the Win32 app installs a scheduled task, the task runs the engine, and the engine calls System Restore](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/architecture-en.png)
+
+A scheduled task runs the engine 5 minutes after Windows starts and every 15 minutes. The engine reads the policy, creates a restore point if one is due, and exits. The [architecture](Architecture) page explains each part.
+
+## What you can count on
+
+- Nothing happens until the policy *Turn on scheduled restore points* is enabled.
+- It only deletes restore points that it created. The ones of Windows Update, installers and other programs are never touched.
+- It respects the Windows policy that turns System Restore off.
+- It does not use the network and sends nothing anywhere.
+- When something fails, the device says why, and [`diagnose`](Command-Line#diagnose) says how to fix it.
+
+> A restore point is **not a backup**. It covers system files, drivers, programs and the registry, not the documents of the user.

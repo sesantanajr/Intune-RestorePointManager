@@ -2,57 +2,68 @@
 
 # Reference profiles
 
-Suggested combinations. Unlisted settings stay at their defaults. *System Protection* is enabled with 10 % in all of them.
+Combinations to start from. In all of them, *Turn on scheduled restore points* is enabled, and so is *Turn on System Protection on the Windows drive*, with 10%. Settings that are not here stay not configured.
 
-## Standard: daily at noon
+## Office devices
 
 | Setting | Value |
 | --- | --- |
-| Name | `Intune - {DATE} {TIME}`, `yyyy-MM-dd`, `HH:mm` |
-| Frequency | Daily, `12:00` |
-| Retention | 10 |
-| Conditions | Not on battery; skip if recent 60 min |
+| Frequency | Daily at 12:00 |
+| Maximum number kept | 10 |
+| Conditions | Not on battery; skip if there is one from the last 60 minutes |
 
-About 10 days of history, one per day. A good default for office devices. This is the profile used in the [step-by-step manual](Intune-Deployment-Step-by-Step).
+About ten days to go back to. This is the profile of the [step-by-step manual](Intune-Deployment-Step-by-Step).
 
 ## Laptops that travel
 
 | Setting | Value |
 | --- | --- |
-| Frequency | Daily, `10:00`, also at every startup |
-| Retention | 7 |
-| Conditions | Not on battery; skip if recent 240 min |
+| Frequency | Daily at 10:00, also at every startup |
+| Maximum number kept | 10 |
+| Minimum free space | 10 GB |
+| Conditions | Not on battery; skip if there is one from the last 240 minutes |
 
-Restarts after a trip also produce a restore point; the 4-hour skip avoids several in a row.
+The four hours avoid one restore point for each start on a busy day.
 
-## Change-heavy devices (IT, developers, labs)
+## IT, developers and labs
 
 | Setting | Value |
 | --- | --- |
-| Name | `IT {COMPUTER} {DATE} {TIME}` |
+| Name | `{COMPUTER} {BUILD} {DATE} {TIME}` |
 | Frequency | Every 6 hours |
-| Retention | 20 |
-| System Protection | 15 % |
-| Conditions | Skip if recent 60 min |
-
-## Monthly, before patching
-
-| Setting | Value |
-| --- | --- |
-| Name | `Before patching {DATE}` |
-| Frequency | Monthly, day 7, `08:00` (Patch Tuesday, the second Tuesday, always falls between the 8th and the 14th) |
-| Retention | 3 |
+| System Protection | 15% |
+| Maximum number kept | 20 |
+| Maximum age | 14 days |
 
 ## Kiosks and shared devices
 
 | Setting | Value |
 | --- | --- |
 | Frequency | At every startup |
-| Retention | 5 |
-| Conditions | Skip if recent 720 min |
+| Maximum number kept | 5 |
+| Conditions | Skip if there is one from the last 720 minutes |
 
-## Rollout
+## Virtual desktops
 
-1. Pilot group (2-5 devices) for a few days: check [Verifying a device](Verifying-a-Device).
-2. A ring of about 10 % of the fleet for a week: watch disk space and the Remediations output.
-3. Everyone.
+| Setting | Value |
+| --- | --- |
+| Frequency | Daily at 01:00 |
+| Spread over a period | 240 minutes |
+| System Protection | 5% |
+| Maximum number kept | 3 |
+
+For persistent virtual desktops. On desktops that go back to an image at sign-out, restore points are of no use.
+
+## Before monthly updates
+
+| Setting | Value |
+| --- | --- |
+| Name | `Before updates {DATE}` |
+| Frequency | Monthly, day 7, at 12:00 |
+| Maximum number kept | 3 |
+
+Microsoft publishes updates on the second Tuesday of the month, which is always between day 8 and day 14.
+
+## Before a big change
+
+Leave the profile as it is and fill in [Create a restore point now](Policy-Reference#create-a-restore-point-now-on-demand) with the number of the change, for example `CHG-1042`. Assign the change after the devices have created the restore point: [Remediations](Engine-Deployment-Options#remediations-report-and-repair) shows its name for each device.

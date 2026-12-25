@@ -1,0 +1,14 @@
+name: Idea / Sugestão
+description: Something that would make the project better. / Algo que melhoraria o projeto.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do, and why is it difficult today? / O que você precisa fazer e por que hoje é difícil?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / Sua ideia

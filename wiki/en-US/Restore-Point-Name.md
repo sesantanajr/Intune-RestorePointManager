@@ -2,51 +2,52 @@
 
 # Restore point name
 
-The name is built from the **Name template** of the [Restore point name](Policy-Reference#2-restore-point-name) policy at the moment the restore point is created, in the device's local time.
+The [name policy](Policy-Reference#restore-point-name) has a template. The engine fills it in when it creates the restore point, with the local time of the device.
 
 ## Placeholders
 
-| Placeholder | Portuguese alias | Value |
+| Placeholder | Also | Becomes |
 | --- | --- | --- |
-| `{DATE}` | `{DATA}` | Current date in **Date format** |
-| `{TIME}` | `{HORA}` | Current time in **Time format** |
-| `{COMPUTER}` | `{COMPUTADOR}` | Device name (`%COMPUTERNAME%`) |
+| `{DATE}` | `{DATA}` | The date, in the *Date format* |
+| `{TIME}` | `{HORA}` | The time, in the *Time format* |
+| `{COMPUTER}` | `{COMPUTADOR}` | The name of the device |
+| `{BUILD}` | | The Windows build, such as `26100.4061` (version 2.0 or later) |
 
-Placeholders are case-insensitive (`{date}` works). Any other text is kept as is.
+Upper and lower case are the same. Any other text stays as it is.
 
-If the template contains **neither** a date nor a time placeholder, the engine appends the date and the time at the end. A template like `Before maintenance` therefore becomes `Before maintenance 2026-12-12 12:00`. This keeps every name unique and readable in the restore list.
+A template without date and time gets both at the end, so that every name is unique: `Before maintenance` becomes `Before maintenance 2026-12-24 12:00`.
 
 ## Date and time formats
 
-Formats are .NET custom date and time format strings, applied with the **invariant culture**: month and day names are in English and `/` and `:` are kept literally, whatever the Windows language.
+They are the custom formats of .NET. Names of months and days are in English, and `/` and `:` stay as typed, in every Windows language.
 
 | Code | Meaning | Example |
 | --- | --- | --- |
-| `yyyy` / `yy` | Year | 2026 / 26 |
-| `MM` / `M` | Month number | 03 / 3 |
-| `MMM` | Short month name (English) | Mar |
-| `dd` / `d` | Day | 05 / 5 |
-| `HH` / `H` | Hour, 24 h | 09 / 9 |
-| `hh` + `tt` | Hour, 12 h + AM/PM | 09 PM |
+| `yyyy`, `yy` | Year | 2026, 26 |
+| `MM`, `M` | Month | 03, 3 |
+| `MMM`, `MMMM` | Name of the month | Mar, March |
+| `dd`, `d` | Day | 05, 5 |
+| `ddd`, `dddd` | Day of the week | Thu, Thursday |
+| `HH`, `H` | Hour, 0 to 23 | 09, 9 |
+| `hh`, `h` with `tt` | Hour, 1 to 12, with AM or PM | 09 PM |
 | `mm` | Minutes | 30 |
 | `ss` | Seconds | 07 |
-| `'text'` | Literal text | `HH'h'mm` → 14h30 |
+| `'text'` | Text | `HH'h'mm` gives 14h30 |
 
-Note that `MM` is the month and `mm` the minutes. An invalid format falls back to the default (`yyyy-MM-dd` or `HH:mm`) with a warning in the log.
+`MM` is the month and `mm` are the minutes. A format that is not valid is replaced with the default, and [`status`](Command-Line#status) shows a warning.
 
 ## Examples
 
 | Name template | Date format | Time format | Result |
 | --- | --- | --- | --- |
-| `Intune - {DATE} {TIME}` | `yyyy-MM-dd` | `HH:mm` | `Intune - 2026-12-12 12:00` |
-| `Intune - {DATA} {HORA}` | `dd/MM/yyyy` | `HH:mm` | `Intune - 12/12/2026 12:00` |
-| `IT {COMPUTER} {DATE} {TIME}` | `dd-MM-yy` | `HH'h'mm` | `IT PC-0042 12-12-26 12h00` |
-| `Before maintenance` | `yyyy-MM-dd` | `HH:mm` | `Before maintenance 2026-12-12 12:00` |
+| `Intune - {DATE} {TIME}` | `yyyy-MM-dd` | `HH:mm` | `Intune - 2026-12-24 12:00` |
+| `Intune - {DATE} {TIME}` | `dd/MM/yyyy` | `HH:mm` | `Intune - 24/12/2026 12:00` |
+| `{COMPUTER} {BUILD} {DATE}` | `dd-MMM-yy` | `HH:mm` | `PC-0042 26100.4061 24-Dec-26` |
+| `Before maintenance` | `yyyy-MM-dd` | `HH'h'mm` | `Before maintenance 2026-12-24 12h00` |
+
+A restore point [on demand](Policy-Reference#create-a-restore-point-now-on-demand) also has the identifier: `Intune - 2026-12-24 15:10 [CHG-1042]`.
 
 ## Limits
 
-* Template up to 200 characters; date and time formats up to 40.
-* The final name is cut at 200 characters and control characters are removed and repeated spaces collapsed.
-* Windows shows the description; it does not have to be unique, but a date and time make it easy to choose the right one in `rstrui.exe`.
-
-![Restore point name in Intune](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/08-setting-name.png)
+- Template: 200 characters. Date and time formats: 40 characters each.
+- A result longer than 200 characters is cut. Invisible characters are removed and repeated spaces become one.

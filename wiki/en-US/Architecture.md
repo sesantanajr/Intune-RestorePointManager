@@ -2,42 +2,51 @@
 
 # Architecture
 
-![Architecture](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/architecture-en.png)
+![The Intune profile writes the policy to the registry, the Win32 app installs a scheduled task, the task runs the engine, and the engine calls System Restore](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/architecture-en.png)
 
-## Components
+## The parts
 
-| Component | Where | Role |
+| Part | Where | What it does |
 | --- | --- | --- |
-| ADMX/ADML | Intune *Imported Administrative templates* or Group Policy Central Store | Defines six machine policies under **Jornada 365** > **Restore Point Manager** |
-| Policy key | `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager` | The **only** configuration source. Written by Intune (Policy CSP) or Group Policy |
-| Engine | `%ProgramData%\Jornada365\RestorePointManager\RestorePointManager.ps1` | Reads the policy, decides, creates the restore point, applies retention |
-| Scheduled task | `\Jornada365\RestorePointManager` | Runs the engine as `SYSTEM`, 5 minutes after startup and every 15 minutes |
-| State key | `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` | Last run, last result, last restore point, owned restore points |
-| Log | `%ProgramData%\Jornada365\RestorePointManager\Logs\RestorePointManager.log` | Rotated at 1 MB (one `.1` copy kept) |
-| Events | Application log, source `RestorePointManager` | 1000 created, 1001 failed, 1002 removed by retention, 1003 skipped |
+| ADMX and ADML | Intune, or the Central Store of Group Policy | Describe the policies to the console |
+| Policy | `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager` | The only configuration of the engine. Intune or Group Policy writes it. |
+| Engine | `C:\Program Files\Jornada365\RestorePointManager\RestorePointManager.exe` | Reads the policy, decides, creates the restore point, deletes its old ones and exits |
+| Scheduled task | `\Jornada365\Restore Point Manager` | Runs the engine as SYSTEM, 5 minutes after Windows starts and every 15 minutes |
+| State | `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` | What the engine must remember, and what [reports read](Verifying-a-Device#values-for-scripts-and-inventory) |
+| Log | `%SystemRoot%\Logs\RestorePointManager` | What happened, up to 2 MB |
+| Events | Application log, source `RestorePointManager` | [Events 1000 to 1007](Verifying-a-Device#events) |
 
-## Why a scheduled task?
+## Why a scheduled task and not a service
 
-Windows has no registry value that creates restore points on a schedule with a custom name: the registry only stores settings. Something has to read the policy and call the System Restore API. The most native way is a built-in scheduled task that runs the built-in Windows PowerShell 5.1. The task has no settings of its own: change the policy in Intune and the next check (at most 15 minutes after the policy reaches the device) follows it.
+Windows has policies to turn System Restore off, but none that creates restore points on a schedule with a name of your choice. Something has to run on the device.
 
-## What the engine decides every 15 minutes
+A service would stay in memory all day to work for a few seconds. The task takes milliseconds in each check, and Windows already takes care of starting it, limiting its time and never running it twice. The task has no settings of its own: when the policy changes, the next check follows it.
 
-![Decision flow](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/decision-flow-en.png)
+## What each check decides
 
-1. **Policy enabled?** Otherwise `NotEnabled`, nothing else happens.
-2. **System Restore turned off by Windows policy** (`DisableSR`)? Then `DisabledByWindowsPolicy`.
-3. **Due?** See [Frequency and schedule](Frequency-and-Schedule). Otherwise `NotDue`.
-4. **On battery** with *Do not create on battery power*? Then `WaitingForACPower`; it tries again 15 minutes later.
-5. **Another restore point** (from anyone) in the last N minutes? Then `SkippedRecentRestorePoint` and the schedule counts as met.
-6. Turns **System Protection** on and sets the disk limit, when the policy asks for it.
-7. **Creates** the restore point with `SystemRestore.CreateRestorePoint` (WMI `root/default`), event type 100 (begin system change), with the type from the policy (12 or 0).
-8. **Verifies** that a new restore point with that exact description exists. If not, `Failed` (event 1001).
-9. Records it as owned, applies **retention** (event 1002 for each removal) and writes `Created` (event 1000).
+![Decision flow of the engine](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/diagrams/decision-flow-en.png)
 
-## The Windows 24-hour limit
+1. **Clean up.** If the last run was interrupted while it created a restore point, it puts the setting of Windows back. If version 1.0 is on the device, it removes it.
+2. **Is it on?** Without the policy it ends here, and also on Windows Server or when a Windows policy turns System Restore off.
+3. **Is a restore point due?** On demand first, then the [schedule](Frequency-and-Schedule). If one is due in the next minutes, the engine waits for it.
+4. **Is this a good moment?** It waits 5 minutes after a start of Windows, for Windows Installer, for AC power and for free space, and it waits longer after each failure.
+5. **Is there a recent one?** If the policy says so, a recent restore point of any origin counts.
+6. **Create.** It turns System Protection on and sets the disk limit when the policy asks for it, and calls the System Restore API of Windows (`SRSetRestorePointW`).
+7. **Verify.** Windows can answer *success* without creating anything, and it shows a new restore point only a second or two later. The engine looks for it for up to a minute, and only then reports `Created`, or a failure.
+8. **Delete old ones**, but only its own.
 
-By default Windows silently skips a new restore point when another one is less than 24 hours old (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore\SystemRestorePointCreationFrequency`, 1440 minutes when absent). That would break any schedule shorter than a day. The engine sets the value to `0` only during its own call and restores the original value (or deletes it, if it did not exist) right after, so Windows Update and installers keep the default behavior.
+## Which restore points are its own
 
-## Concurrency
+After each creation the engine records the sequence number, the time and the name of the restore point. It only deletes a restore point when all three are the same. A sequence number is not enough, because Windows can start counting again.
 
-The engine takes a global mutex (`Global\Jornada365.RestorePointManager`). The task is set to *Do not start a new instance*, with a one-hour execution limit. Two runs never create two restore points at once.
+When it replaces version 1.0 it also takes over the restore points of that version. They are the ones in its list, and the ones whose name is exactly what the policy gives for the moment of their creation.
+
+## The 24-hour limit
+
+Windows ignores a new restore point when the last one is less than 24 hours old, and still answers that everything went well. The limit is the value `SystemRestorePointCreationFrequency`, in `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore`.
+
+The engine saves the original value, sets it to 0, creates the restore point and puts the original back. If the device is turned off in the middle, the next run repairs it. This way Windows Update and the installers of other programs keep the limit that they always had.
+
+## One at a time
+
+Only one instance works at a time. The others see a locked file in the log folder, which only administrators can open. The engine does not hold the lock while it waits for a scheduled time, so `create` always works.

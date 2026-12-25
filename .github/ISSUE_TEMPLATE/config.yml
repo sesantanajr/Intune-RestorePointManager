@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting / Solução de problemas
+    url: https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Troubleshooting
+    about: Symptoms, causes and solutions. / Sintomas, causas e soluções.
+  - name: Security problem / Problema de segurança
+    url: https://github.com/sesantanajr/Intune-RestorePointManager/blob/main/SECURITY.md
+    about: How to report it without making it public. / Como informar sem tornar público.

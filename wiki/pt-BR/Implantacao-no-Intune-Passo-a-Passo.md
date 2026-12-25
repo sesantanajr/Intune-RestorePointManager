@@ -2,200 +2,204 @@
 
 # Implantação no Intune passo a passo
 
-Do zip baixado até um ponto de restauração conferido em um dispositivo piloto: uns 15 minutos no portal e uma sincronização. As marcas vermelhas numeradas nos prints mostram onde clicar, em ordem. Os prints vêm de um tenant real; nomes do tenant, contas e objetos sem relação foram removidos, e nada foi atribuído lá (por isso aparecem *No groups selected* e *Assigned: No*).
+Do download até um ponto de restauração em um dispositivo piloto: cerca de 20 minutos no portal, mais o tempo de sincronização dos dispositivos.
 
-**Convenção:** os nomes de menus e campos do portal estão em inglês, como aparecem na tela. Os prints usam o ADML em inglês; com o ADML em português, as configurações aparecem em **Jornada 365** > **Pontos de Restauração**, com os mesmos campos traduzidos.
+> Os menus e campos do portal estão em inglês, como aparecem na tela com esse idioma. Os prints são da versão 1.0 das políticas, em um tenant real, sem os nomes dele. Eles mostram seis configurações; a versão 2.0 tem onze. As seis mantiveram o nome e o lugar. Os números vermelhos mostram onde clicar.
+
+| Parte | O quê |
+| --- | --- |
+| [1](#parte-1-importar-as-políticas) | Importar as políticas (ADMX e ADML) |
+| [2](#parte-2-criar-o-perfil) | Criar e atribuir o perfil |
+| [3](#parte-3-adicionar-o-aplicativo) | Adicionar o aplicativo |
+| [4](#parte-4-conferir-o-dispositivo-piloto) | Conferir o dispositivo piloto |
 
 ## Antes de começar
 
-- [ ] **Baixe** o [zip da última versão](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) e extraia. Ele cria `Intune-RestorePointManager-<versão>\`; os caminhos abaixo partem dessa pasta.
-- [ ] **Função**: Administrador do Intune, ou Policy and Profile Manager.
-- [ ] **Grupo piloto**: um grupo de dispositivos (por exemplo *RPM - Piloto*) com um ou dois dispositivos Windows 10 1809+ ou Windows 11 (Pro, Enterprise ou Education).
-- [ ] **Ordem**: siga as partes na ordem. A ordem não é crítica (sem a política o motor espera; sem o motor a política só fica no registro), mas assim o primeiro ponto sai mais rápido.
+- **Baixe** o [zip do último release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip) e extraia. Os caminhos abaixo ficam dentro da pasta `Intune-RestorePointManager-<versão>`.
+- **Função**: *Intune Administrator*, ou *Policy and Profile Manager* junto com *Application Manager*.
+- **Grupo piloto**: um grupo de dispositivos com alguns Windows 10 ou 11, por exemplo *RPM - Piloto*.
+- **Já tem a versão 1.0 no tenant?** Siga [a partir da versão 1.0](Atualizacao-e-Desinstalacao#a-partir-da-versão-10). A maior parte do trabalho já está feita.
 
-| Parte | O quê | Tempo |
-| --- | --- | --- |
-| [1](#parte-1-importar-o-admx) | Importar o ADMX e o ADML | 3 min |
-| [2](#parte-2-criar-e-atribuir-o-perfil) | Criar e atribuir o perfil | 7 min |
-| [3](#parte-3-instalar-o-motor) | Instalar o motor (script de plataforma) | 3 min |
-| [4](#parte-4-conferir-o-dispositivo-piloto) | Conferir o dispositivo piloto | depois que o dispositivo sincronizar (minutos a algumas horas) |
+## Parte 1. Importar as políticas
 
-## Parte 1. Importar o ADMX
-
-1. [Centro de administração do Intune](https://intune.microsoft.com) > **Devices** > **Configuration** > aba **Import ADMX** > **Import**.
-2. **ADMX file**: `policies\RestorePointManager.admx` (1).
-3. **ADML file for the default language** (2): `policies\intune-pt-BR\RestorePointManager.adml` para as configurações em português, ou `policies\en-US\RestorePointManager.adml` para inglês. O Intune aceita um único ADML, sempre nesse campo.
+1. No [centro de administração do Intune](https://intune.microsoft.com), abra **Devices** > **Configuration** > **Import ADMX** > **Import**.
+2. **ADMX file** (1): `policies\RestorePointManager.admx`.
+3. **ADML file for the default language** (2): `policies\pt-BR\RestorePointManager.adml`. Para as configurações em inglês, como nos prints, use `policies\en-US\RestorePointManager.adml`. O Intune aceita um dos dois.
 4. **Next** (3).
 
 ![ADMX e ADML selecionados](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/01-admx-import-files.png)
 
-5. Confira o resumo (1) e clique em **Create** (2).
+5. Confira os nomes (1) e selecione **Create** (2).
 
-![Revisão da importação do ADMX](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/02-admx-import-review.png)
+![Revisão da importação](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/02-admx-import-review.png)
 
-6. Clique em **Refresh** até o **RestorePointManager.admx** ficar **Available**, normalmente em menos de um minuto.
+6. Selecione **Refresh** até o **RestorePointManager.admx** ficar **Available**. Costuma levar menos de um minuto.
 
-![ADMX importado com status Available](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/03-admx-imported-available.png)
+![O ADMX importado está disponível](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/03-admx-imported-available.png)
 
-> **Upload failed?** Veja [erros na importação](Importacao-do-ADMX-no-Intune#erros-na-importação).
+O upload falhou? Veja [erros na importação](Importacao-do-ADMX-no-Intune#erros-na-importação).
 
-## Parte 2. Criar e atribuir o perfil
+## Parte 2. Criar o perfil
 
-1. **Devices** > **Configuration** > aba **Policies** > **Create** > **New policy**.
-2. **Platform** *Windows 10 and later* (1), **Profile type** *Templates* (2). Digite `Imported` na busca, escolha **Imported Administrative templates** (3) e clique em **Create** (4).
+1. **Devices** > **Configuration** > **Policies** > **Create** > **New policy**.
+2. **Platform** *Windows 10 and later* (1) e **Profile type** *Templates* (2). Pesquise `Imported`, escolha **Imported Administrative templates** (3) e selecione **Create** (4).
 
-![Criar perfil com Imported Administrative templates](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/04-profile-create-imported-templates.png)
+![Novo perfil com Imported Administrative templates](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/04-profile-create-imported-templates.png)
 
 3. **Basics**: um nome (1), por exemplo *Restore Point Manager - Diário*, e uma descrição (2). **Next** (3).
 
 ![Nome e descrição do perfil](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/05-profile-basics.png)
 
-4. **Configuration settings**: abra **Computer Configuration** > **Jornada 365** > **Restore Point Manager** (ou **Pontos de Restauração**) (1). As seis configurações aparecem à direita, em ordem alfabética (2).
+4. **Configuration settings**: abra **Computer Configuration** > **Jornada 365** > **Pontos de Restauração** (1; no print, *Restore Point Manager*). As configurações ficam à direita (2).
 
-![As seis configurações](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/06-profile-settings-list.png)
+![As configurações do Restore Point Manager](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/06-profile-settings-list.png)
 
-5. Configure as seis como abaixo. **Os campos já vêm preenchidos com os valores recomendados**: em cada configuração normalmente basta marcar **Enabled**, conferir e clicar em **OK**.
+5. Configure estas. Cada uma já vem com valores sensatos, então normalmente basta escolher **Enabled**, olhar os valores e selecionar **OK**.
 
-### 2a. Ativar pontos de restauração agendados (obrigatória)
+| Configuração | Sugestão para um piloto |
+| --- | --- |
+| [Ativar pontos de restauração agendados](Referencia-das-Politicas#ativar-pontos-de-restauração-agendados) | **Enabled**. É a única obrigatória. |
+| [Nome do ponto de restauração](Referencia-das-Politicas#nome-do-ponto-de-restauração) | Enabled, `Intune - {DATA} {HORA}` |
+| [Frequência dos pontos de restauração](Referencia-das-Politicas#frequência-dos-pontos-de-restauração) | Enabled, *Diariamente* às `12:00` |
+| [Ativar a Proteção do Sistema na unidade do Windows](Referencia-das-Politicas#ativar-a-proteção-do-sistema-na-unidade-do-windows) | **Enabled**, `10` %. Muitos dispositivos vêm com a Proteção do Sistema desligada, e aí o Windows pode recusar todos os pontos. |
+| [Quantidade máxima de pontos mantidos](Referencia-das-Politicas#quantidade-máxima-de-pontos-mantidos) | Enabled, `10` |
+| [Condições para criar pontos de restauração](Referencia-das-Politicas#condições-para-criar-pontos-de-restauração) | Enabled: não criar na bateria, pular se houve um nos últimos `60` minutos |
 
-**Enabled** (1) > **OK** (2). É a chave geral: sem ela nada é criado.
+As outras cinco podem esperar: [distribuir em um período](Referencia-das-Politicas#distribuir-os-pontos-de-restauração-em-um-período), [sob demanda](Referencia-das-Politicas#criar-um-ponto-de-restauração-agora-sob-demanda), [espaço livre mínimo](Referencia-das-Politicas#espaço-livre-mínimo-na-unidade-do-windows), [idade máxima](Referencia-das-Politicas#idade-máxima-dos-pontos-mantidos) e [log detalhado](Referencia-das-Politicas#gravar-um-log-detalhado).
+
+<details>
+<summary><b>Prints de cada configuração</b></summary>
+
+**Ativar pontos de restauração agendados**
 
 ![Ativar pontos de restauração agendados](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/07-setting-enable.png)
 
-### 2b. Nome do ponto de restauração
-
-**Enabled** (1). Mantenha ou altere os campos (2) e clique em **OK** (3).
-
-| Campo | Valor preenchido (ADML em português) | Resultado |
-| --- | --- | --- |
-| Modelo do nome | `Intune - {DATA} {HORA}` | `Intune - 12/12/2026 12:00` |
-| Formato da data | `dd/MM/yyyy` | |
-| Formato da hora | `HH:mm` | |
-| Tipo | Alteração de configurações do sistema (recomendado) | |
-
-Com o ADML em inglês (como no print) o padrão é `Intune - {DATE} {TIME}` com `yyyy-MM-dd`; os dois funcionam. Outros marcadores e formatos: [Nome do ponto de restauração](Nome-do-Ponto-de-Restauracao).
+**Nome do ponto de restauração**
 
 ![Nome do ponto de restauração](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/08-setting-name.png)
 
-### 2c. Frequência dos pontos de restauração
-
-**Enabled** (1) e escolha a **Frequência** (2): a cada N horas, diária, semanal, mensal ou a cada inicialização.
+**Frequência dos pontos de restauração**: as opções, e diariamente às 12:00
 
 ![Opções de frequência](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/09-setting-frequency-options.png)
 
-Para um ponto por dia ao meio-dia: **Diariamente** (1), **Horário** `12:00` (2), *Criar também a cada inicialização* desmarcado (3), **OK** (4). Campos que não se aplicam à frequência escolhida são ignorados.
-
 ![Diariamente às 12:00](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/10-setting-frequency-daily.png)
 
-### 2d. Ativar a Proteção do Sistema na unidade do Windows (recomendada)
-
-Muitos dispositivos vêm com a Proteção do Sistema desligada, e aí o Windows recusa todo ponto. **Enabled** (1), **Uso máximo do disco** `10` (2), **OK** (3).
+**Ativar a Proteção do Sistema na unidade do Windows**
 
 ![Proteção do Sistema com 10%](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/11-setting-system-protection.png)
 
-### 2e. Quantidade máxima de pontos mantidos
+**Quantidade máxima de pontos mantidos**
 
-**Enabled** (1), `10` (2), **OK** (3). Só os pontos criados por esta solução contam e são apagados; os do Windows Update e de instaladores nunca são tocados.
+![Mantendo 10 pontos](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/12-setting-retention.png)
 
-![Retenção de 10 pontos](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/12-setting-retention.png)
-
-### 2f. Condições para criar pontos de restauração
-
-**Enabled** (1). Deixe **Não criar na bateria** marcado (2); ele já vem marcado. Mude **Pular se houve um ponto nos últimos N minutos** de `0` para `60` (3). **OK** (4).
+**Condições para criar pontos de restauração**
 
 ![Condições](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/13-setting-conditions.png)
 
-### 2g. Atribuir e criar
+</details>
 
-1. As seis configurações mostram **Enabled** (1). **Next** (2) e depois **Next** em *Scope tags*.
+6. As configurações que você definiu mostram **Enabled** (1). **Next** (2), e **Next** de novo em *Scope tags*.
 
-![As seis configurações habilitadas](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/14-profile-all-enabled.png)
+![Configurações habilitadas](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/14-profile-all-enabled.png)
 
-2. **Assignments**: em *Included groups* clique em **Add groups** (1), selecione o grupo de dispositivos piloto e **Next** (2). Use um grupo de **dispositivos**: são configurações de computador.
+7. **Assignments**: **Add groups** (1), escolha o grupo de dispositivos piloto, **Next** (2).
 
 ![Atribuições](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/15-profile-assignments.png)
 
-3. **Review + create**: confira as configurações (1; role para ver as seis) e clique em **Create** (2).
+8. **Review + create**: confira as configurações (1) e selecione **Create** (2).
 
 ![Revisão do perfil](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/16-profile-review.png)
 
-4. O perfil aparece na lista.
+## Parte 3. Adicionar o aplicativo
 
-![Perfil criado](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/17-profile-created.png)
+O perfil só grava configurações no dispositivo. O aplicativo tem o motor que as lê.
 
-## Parte 3. Instalar o motor
+1. Abra **Apps** > **All apps** > **Create**. No tipo do aplicativo, escolha **Windows app (Win32)** e clique em **Select**.
+2. **App information** > **Select app package file**: `installers\RestorePointManager-x64.intunewin`. O nome e o editor são preenchidos. Um nome como *Restore Point Manager (x64)* ajuda quando você também tem dispositivos ARM.
+3. **Program**:
 
-O perfil só grava configurações; quem as lê é o motor. Esta parte usa um script de plataforma, que funciona com qualquer licença do Intune. Para autorreparo e relatório com Correções (*Remediations*), veja [Opções de instalação do motor](Opcoes-de-Instalacao-do-Motor).
+| Campo | Valor |
+| --- | --- |
+| Install command | `msiexec /i "RestorePointManager-x64.msi" /qn` |
+| Uninstall command | O que o portal preencheu: `msiexec /x "{...}" /qn` |
+| Allow available uninstall | No |
+| Install behavior | **System** |
+| Device restart behavior | **No specific action**. O aplicativo nunca precisa reiniciar o dispositivo. |
 
-1. **Devices** > **Scripts and remediations** > aba **Platform scripts** > **Add** > **Windows 10 and later**.
-2. **Basics**: um nome (1), por exemplo *Restore Point Manager - Motor*, e uma descrição (2). **Next** (3).
+4. **Requirements**: arquitetura **x64**, sistema operacional mínimo **Windows 10 1809**.
+5. **Detection rules** > **Manually configure detection rules** > **Add**. Se o portal adicionou uma regra MSI, apague-a.
 
-![Nome e descrição do script](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/19-script-basics.png)
+| Campo | Valor |
+| --- | --- |
+| Rule type | **File** |
+| Path | `C:\Program Files\Jornada365\RestorePointManager` |
+| File or folder | `RestorePointManager.exe` |
+| Detection method | **String (version)** |
+| Operator | **Greater than or equal to** |
+| Value | `2.0.0` |
+| Associated with a 32-bit app on 64-bit clients | **No** |
 
-3. **Script settings** e depois **Next** (5):
+Com esta regra o Intune instala o aplicativo de novo se alguém apagar o programa. Uma regra MSI não perceberia, porque o produto continuaria registrado no Windows.
 
-| # | Configuração | Valor |
-| --- | --- | --- |
-| 1 | Script location | `scripts\Install-RestorePointManager.ps1` |
-| 2 | Run this script using the logged on credentials | **No** (roda como SYSTEM) |
-| 3 | Enforce script signature check | **No** (o script não é assinado) |
-| 4 | Run script in 64 bit PowerShell Host | **Yes** |
+6. **Dependencies** e **Supersedence**: nada.
+7. **Assignments** > **Required** > **Add group**: o mesmo grupo de dispositivos piloto. Para não mostrar notificações ao usuário, escolha *Hide all toast notifications*.
+8. **Review + create** > **Create**.
 
-![Configurações do script](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/20-script-settings.png)
+**Dispositivos com processador ARM**: repita esta parte com `RestorePointManager-arm64.intunewin`, `RestorePointManager-arm64.msi` e a arquitetura **ARM64**. Os dois aplicativos podem ter o mesmo grupo: cada dispositivo instala só o da sua arquitetura.
 
-4. **Assignments**: **Add groups** > o mesmo grupo de dispositivos piloto > **Next**.
-5. **Review + add**: confira as configurações (1) e clique em **Create** (2).
-
-![Revisão do script](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/21-script-review.png)
-
-6. O script aparece na lista.
-
-![Script criado](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/22-script-created.png)
+Seu tenant não usa aplicativos Win32? Há [outras formas de instalar](Opcoes-de-Instalacao-do-Motor).
 
 ## Parte 4. Conferir o dispositivo piloto
 
-### Quanto esperar
+### Quanto tempo leva
 
 | O quê | Quando |
 | --- | --- |
-| Perfil (política no registro) | No próximo contato do dispositivo, normalmente minutos. Acelere com **Sync** na página do dispositivo no Intune ou, no dispositivo: **Configurações** > **Contas** > **Acessar trabalho ou escola** > a conta > **Informações** > **Sincronizar**. |
-| Script de plataforma (motor) | No próximo contato da Intune Management Extension: depois de um reinício do dispositivo ou no ciclo periódico dela (pode levar algumas horas). Para acelerar no piloto, reinicie o serviço *Microsoft Intune Management Extension*. |
-| Primeiro ponto | Na primeira verificação do motor depois que os dois chegaram: logo após a instalação, ou no máximo 15 minutos depois que a política chegar. |
+| Perfil | Na próxima sincronização do dispositivo, normalmente em minutos. Para apressar: **Sync** na página do dispositivo no Intune, ou no dispositivo em **Configurações** > **Contas** > **Acessar trabalho ou escola**. |
+| Aplicativo | A Intune Management Extension procura aplicativos novos a cada hora e depois de reiniciar. Para apressar em um dispositivo piloto: reinicie o serviço *Microsoft Intune Management Extension*. |
+| Primeiro ponto | Quando os dois tiverem chegado: logo depois da instalação, ou até 15 minutos depois que a política chegar. |
 
-### Conferir no Intune
+### No Intune
 
-* Perfil: **Devices** > **Configuration** > o perfil > **Device status** (ou o dispositivo > **Device configuration**): *Succeeded*.
-* Script: **Devices** > **Scripts and remediations** > **Platform scripts** > o script > **Device status**: *Success*.
+- Perfil: **Devices** > **Configuration** > o perfil. O dispositivo mostra *Succeeded*.
+- Aplicativo: **Apps** > **All apps** > o aplicativo > **Device install status**. O dispositivo mostra *Installed*.
 
-### Conferir no dispositivo (PowerShell elevado)
+### No dispositivo
+
+Em um PowerShell elevado:
 
 ```powershell
-Get-ItemProperty HKLM:\SOFTWARE\Jornada365\RestorePointManager\State | Format-List LastRun, LastResult, LastMessage
-Get-ComputerRestorePoint | Format-Table SequenceNumber, CreationTime, Description
+& "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe" status
 ```
-
-O sucesso fica assim (o primeiro ponto leva a hora da primeira verificação, não 12:00):
 
 ```text
-LastRun     : 2026-12-12T10:07:31.4521877-03:00
-LastResult  : Created
-LastMessage : Restore point "Intune - 12/12/2026 10:07" created (sequence 12).
+Restore Point Manager 2.0.0
 
-SequenceNumber CreationTime        Description
--------------- ------------        -----------
-            12 12/12/2026 10:07:35 Intune - 12/12/2026 10:07
+Health              Healthy
+Policy              every day at 12:00
+Last restore point  Intune - 24/12/2026 10:07 (2026-12-24 10:07:31)
+Next restore point  2026-12-24 12:00:00
+Last result         Created (2026-12-24 10:07:39)
+                    Restore point "Intune - 24/12/2026 10:07" created (sequence 12).
+Last check          2026-12-24 10:07:31
+Created here        1 restore point still on this device
+Windows             Windows 11 Enterprise 25H2 (26200.10251)
 ```
 
-Depois o agendamento assume: num perfil diário às 12:00 o próximo é `Intune - 12/12/2026 12:00`.
+O primeiro ponto é criado na hora e tem o horário daquele momento. Dali em diante vale o agendamento.
 
-**Outro resultado?** `NotEnabled`: a política ainda não chegou (sincronize e espere 15 minutos). `WaitingForACPower`: o notebook está na bateria. `SkippedRecentRestorePoint`: outro ponto tinha menos de 60 minutos. Para o resto: [valores de LastResult](Conferindo-um-Dispositivo#valores-de-lastresult) e [Solução de problemas](Solucao-de-Problemas).
-
-**Quer a prova agora?** Isto cria um ponto na hora, ignorando o agendamento e as condições (a política precisa estar habilitada):
+Apareceu outra coisa? O `diagnose` confere tudo que um ponto de restauração precisa e diz o que corrigir:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1" -Force
+& "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe" diagnose
 ```
 
-### Ampliar
+O significado de cada resultado está em [conferindo um dispositivo](Conferindo-um-Dispositivo#resultados).
 
-Com o piloto aprovado, adicione os grupos de produção **aos dois**: perfil e script. Ondas sugeridas e outras configurações: [Perfis de referência](Perfis-de-Referencia).
+### Expandir
+
+1. Deixe o piloto rodando por alguns dias.
+2. Adicione um grupo maior, por exemplo 10% dos dispositivos, ao perfil **e** ao aplicativo. Acompanhe o uso do disco.
+3. Adicione os outros grupos. Com muitos dispositivos ou máquinas virtuais, [distribua os pontos em um período](Referencia-das-Politicas#distribuir-os-pontos-de-restauração-em-um-período).
+
+Para acompanhar a saúde de todos os dispositivos em um só relatório, use as [Remediations](Opcoes-de-Instalacao-do-Motor#remediations-relatório-e-reparo).

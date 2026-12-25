@@ -2,57 +2,68 @@
 
 # Perfis de referência
 
-Combinações sugeridas. Configurações não citadas ficam no padrão. A *Proteção do Sistema* fica habilitada com 10% em todas.
+Combinações para começar. Em todas, *Ativar pontos de restauração agendados* está habilitada, e também *Ativar a Proteção do Sistema na unidade do Windows*, com 10%. As configurações que não aparecem aqui ficam não configuradas.
 
-## Padrão: diário ao meio-dia
-
-| Configuração | Valor |
-| --- | --- |
-| Nome | `Intune - {DATA} {HORA}`, `dd/MM/yyyy`, `HH:mm` |
-| Frequência | Diariamente, `12:00` |
-| Retenção | 10 |
-| Condições | Não criar na bateria; pular se recente 60 min |
-
-Cerca de 10 dias de histórico, um por dia. Um bom padrão para dispositivos de escritório. É o perfil usado no [manual passo a passo](Implantacao-no-Intune-Passo-a-Passo).
-
-## Notebooks que viajam
+## Dispositivos de escritório
 
 | Configuração | Valor |
 | --- | --- |
-| Frequência | Diariamente, `10:00`, também a cada inicialização |
-| Retenção | 7 |
-| Condições | Não criar na bateria; pular se recente 240 min |
+| Frequência | Diariamente às 12:00 |
+| Quantidade máxima | 10 |
+| Condições | Não criar na bateria; pular se houve um nos últimos 60 minutos |
 
-Reinícios depois de uma viagem também geram um ponto; o pulo de 4 horas evita vários em sequência.
+Cerca de dez dias para onde voltar. É o perfil do [passo a passo](Implantacao-no-Intune-Passo-a-Passo).
 
-## Dispositivos com muita mudança (TI, desenvolvedores, laboratórios)
+## Notebooks de quem viaja
 
 | Configuração | Valor |
 | --- | --- |
-| Nome | `TI {COMPUTADOR} {DATA} {HORA}` |
+| Frequência | Diariamente às 10:00, e também a cada inicialização |
+| Quantidade máxima | 10 |
+| Espaço livre mínimo | 10 GB |
+| Condições | Não criar na bateria; pular se houve um nos últimos 240 minutos |
+
+As quatro horas evitam um ponto para cada vez que o notebook é ligado em um dia corrido.
+
+## TI, desenvolvimento e laboratórios
+
+| Configuração | Valor |
+| --- | --- |
+| Nome | `{COMPUTADOR} {BUILD} {DATA} {HORA}` |
 | Frequência | A cada 6 horas |
-| Retenção | 20 |
 | Proteção do Sistema | 15% |
-| Condições | Pular se recente 60 min |
-
-## Mensal, antes do patch
-
-| Configuração | Valor |
-| --- | --- |
-| Nome | `Antes do patch {DATA}` |
-| Frequência | Mensalmente, dia 7, `08:00` (a Patch Tuesday, segunda terça-feira, cai sempre entre os dias 8 e 14) |
-| Retenção | 3 |
+| Quantidade máxima | 20 |
+| Idade máxima | 14 dias |
 
 ## Quiosques e dispositivos compartilhados
 
 | Configuração | Valor |
 | --- | --- |
 | Frequência | A cada inicialização |
-| Retenção | 5 |
-| Condições | Pular se recente 720 min |
+| Quantidade máxima | 5 |
+| Condições | Pular se houve um nos últimos 720 minutos |
 
-## Implantação em ondas
+## Áreas de trabalho virtuais
 
-1. Grupo piloto (2 a 5 dispositivos) por alguns dias: confira [Conferindo um dispositivo](Conferindo-um-Dispositivo).
-2. Uma onda com cerca de 10% do parque por uma semana: acompanhe o espaço em disco e a saída das Correções.
-3. Todos.
+| Configuração | Valor |
+| --- | --- |
+| Frequência | Diariamente à 01:00 |
+| Distribuir em um período | 240 minutos |
+| Proteção do Sistema | 5% |
+| Quantidade máxima | 3 |
+
+Para áreas de trabalho virtuais persistentes. Nas que voltam para uma imagem quando o usuário sai, os pontos não servem para nada.
+
+## Antes das atualizações do mês
+
+| Configuração | Valor |
+| --- | --- |
+| Nome | `Antes das atualizações {DATA}` |
+| Frequência | Mensalmente, dia 7, às 12:00 |
+| Quantidade máxima | 3 |
+
+A Microsoft publica as atualizações na segunda terça-feira do mês, que cai sempre entre o dia 8 e o dia 14.
+
+## Antes de uma mudança grande
+
+Deixe o perfil como está e preencha [Criar um ponto de restauração agora](Referencia-das-Politicas#criar-um-ponto-de-restauração-agora-sob-demanda) com o número da mudança, por exemplo `CHG-1042`. Atribua a mudança depois que os dispositivos tiverem criado o ponto: as [Remediations](Opcoes-de-Instalacao-do-Motor#remediations-relatório-e-reparo) mostram o nome dele em cada dispositivo.

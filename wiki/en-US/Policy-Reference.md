@@ -2,113 +2,148 @@
 
 # Policy reference
 
-All six policies are **computer** policies under **Computer Configuration** > **Jornada 365** > **Restore Point Manager** (Portuguese UI: **Jornada 365** > **Pontos de Restauração**). They write to:
+The policies are in **Computer Configuration** > **Jornada 365** > **Restore Point Manager**. They write registry values in:
 
 `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager`
 
-Supported on Windows 10 version 1809 or later and Windows 11, client editions. Invalid values (out of range, unknown format) fall back to the default and are reported as a warning in the [log](Verifying-a-Device#log).
+| Policy | Since | When not configured |
+| --- | --- | --- |
+| [Turn on scheduled restore points](#turn-on-scheduled-restore-points) | 1.0 | Off: nothing is created |
+| [Restore point name](#restore-point-name) | 1.0 | `Intune - {DATE} {TIME}`, with `yyyy-MM-dd` and `HH:mm` |
+| [Restore point frequency](#restore-point-frequency) | 1.0 | Daily at 12:00 |
+| [Spread the restore points over a period](#spread-the-restore-points-over-a-period) | **2.0** | No delay |
+| [Create a restore point now (on demand)](#create-a-restore-point-now-on-demand) | **2.0** | None |
+| [Turn on System Protection on the Windows drive](#turn-on-system-protection-on-the-windows-drive) | 1.0 | System Protection is not changed |
+| [Minimum free space on the Windows drive](#minimum-free-space-on-the-windows-drive) | **2.0** | No minimum |
+| [Maximum number of restore points kept](#maximum-number-of-restore-points-kept) | 1.0 | No limit |
+| [Maximum age of the restore points kept](#maximum-age-of-the-restore-points-kept) | **2.0** | No limit |
+| [Conditions for creating restore points](#conditions-for-creating-restore-points) | 1.0 | No conditions |
+| [Write a detailed log](#write-a-detailed-log) | **2.0** | Normal log |
 
-| # | Policy | Required | Default when not configured |
-| --- | --- | --- | --- |
-| 1 | [Turn on scheduled restore points](#1-turn-on-scheduled-restore-points) | **Yes** | Off: nothing is created |
-| 2 | [Restore point name](#2-restore-point-name) | No | `Intune - {DATE} {TIME}`, `yyyy-MM-dd`, `HH:mm`, system settings change |
-| 3 | [Restore point frequency](#3-restore-point-frequency) | No | Daily at 12:00 |
-| 4 | [Turn on System Protection on the Windows drive](#4-turn-on-system-protection-on-the-windows-drive) | Recommended | System Protection not changed |
-| 5 | [Maximum number of restore points kept](#5-maximum-number-of-restore-points-kept) | No | No limit (Windows still deletes the oldest when the space is full) |
-| 6 | [Conditions for creating restore points](#6-conditions-for-creating-restore-points) | No | Create on battery too; never skip |
+Good to know:
 
-## 1. Turn on scheduled restore points
+- The policies marked 2.0 need version 2.0 of the app. Version 1.0 ignores them.
+- A value that is not valid is replaced with the default, and [`status`](Command-Line#status) and the log say so.
+- A change takes effect at the next check, up to 15 minutes after the policy arrives.
 
-The master switch.
+## Turn on scheduled restore points
+
+The main switch.
 
 | State | Effect |
 | --- | --- |
-| Enabled | Restore points are created according to the other policies. |
-| Disabled / Not configured | This solution creates nothing (`LastResult = NotEnabled`). Restore points made by Windows itself (updates, drivers, installers) are not affected. |
+| Enabled | The device creates restore points as the other policies say |
+| Disabled or not configured | Restore Point Manager creates nothing and changes nothing. Windows keeps creating its own restore points. |
 
 | Registry value | Type | Values |
 | --- | --- | --- |
 | `Enabled` | REG_DWORD | 1 = on, 0 = off |
 
-![Turn on scheduled restore points](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/07-setting-enable.png)
+## Restore point name
 
-## 2. Restore point name
+The name that *System Restore* (`rstrui.exe`) shows. [Restore point name](Restore-Point-Name) has the formats and examples.
 
-Defines the description shown in *System Restore* (`rstrui.exe`) and in `Get-ComputerRestorePoint`.
-
-| Field | Registry value | Type | Limits | Default |
+| Field | Registry value | Type | Values | Default |
 | --- | --- | --- | --- | --- |
-| Name template | `NameTemplate` | REG_SZ | up to 200 characters | `Intune - {DATE} {TIME}` |
-| Date format | `DateFormat` | REG_SZ | up to 40 characters | `yyyy-MM-dd` |
-| Time format | `TimeFormat` | REG_SZ | up to 40 characters | `HH:mm` |
-| Type | `RestorePointType` | REG_DWORD | 12 or 0 | 12 |
+| Name template | `NameTemplate` | REG_SZ | Text with `{DATE}`, `{TIME}`, `{COMPUTER}` and `{BUILD}` | `Intune - {DATE} {TIME}` |
+| Date format | `DateFormat` | REG_SZ | .NET date format | `yyyy-MM-dd` |
+| Time format | `TimeFormat` | REG_SZ | .NET time format | `HH:mm` |
+| Type | `RestorePointType` | REG_DWORD | 12 = system settings change, 0 = application install | 12 |
 
-* **Placeholders**: `{DATE}`/`{DATA}`, `{TIME}`/`{HORA}`, `{COMPUTER}`/`{COMPUTADOR}` (case-insensitive).
-* If the template has no date or time placeholder, date and time are **appended**, so every name stays unique.
-* **Type**: *System settings change* (12, `MODIFY_SETTINGS`) is the recommended neutral type. *Application install* (0, `APPLICATION_INSTALL`) only changes the label Windows shows.
-* The final name is limited to 200 characters; control characters are removed and repeated spaces collapsed.
+The type is a label that Windows records. Keep *System settings change* unless one of your tools expects the other.
 
-Details and examples: [Restore point name](Restore-Point-Name).
+## Restore point frequency
 
-![Restore point name](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/08-setting-name.png)
+[Frequency and schedule](Frequency-and-Schedule) explains each option, with examples.
 
-## 3. Restore point frequency
-
-| Field | Registry value | Type | Values | Used when |
+| Field | Registry value | Type | Values | Used by |
 | --- | --- | --- | --- | --- |
-| Frequency | `Frequency` | REG_DWORD | 1 every N hours, 2 daily, 3 weekly, 4 monthly, 5 at every startup | always |
-| Interval (hours) | `IntervalHours` | REG_DWORD | 1-720 | every N hours |
-| Time of day | `TimeOfDay` | REG_SZ | `HH:mm`, 24 h, device local time | daily, weekly, monthly |
-| Day of the week | `DayOfWeek` | REG_DWORD | 0 Sunday ... 6 Saturday | weekly |
-| Day of the month | `DayOfMonth` | REG_DWORD | 1-31 (last day in shorter months) | monthly |
-| Also create at every startup | `CreateAtStartup` | REG_DWORD | 0/1 | any frequency |
+| Frequency | `Frequency` | REG_DWORD | 1 = every N hours, 2 = daily, 3 = weekly, 4 = monthly, 5 = at every startup | |
+| Interval (hours) | `IntervalHours` | REG_DWORD | 1 to 720 | Every N hours |
+| Time of day | `TimeOfDay` | REG_SZ | `HH:mm`, in the local time of the device | Daily, weekly, monthly |
+| Day of the week | `DayOfWeek` | REG_DWORD | 0 = Sunday to 6 = Saturday | Weekly |
+| Day of the month | `DayOfMonth` | REG_DWORD | 1 to 31; in shorter months, the last day | Monthly |
+| Also create at every startup | `CreateAtStartup` | REG_DWORD | 1 = yes, 0 = no | All |
 
-How each frequency behaves, catch-up and precision: [Frequency and schedule](Frequency-and-Schedule).
+## Spread the restore points over a period
 
-![Frequency options](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/09-setting-frequency-options.png)
+Without this policy, all devices create restore points at the same minute. That can be too much for virtual machines that share storage. With it, each device takes a number of minutes between 0 and the maximum, and always keeps it: with 12:00 and a maximum of 120, a device that took 37 creates its restore points at 12:37 every day.
 
-## 4. Turn on System Protection on the Windows drive
-
-Windows can only create restore points when System Protection is on for the drive. Many new devices ship with it off.
-
-| State | Effect |
-| --- | --- |
-| Enabled | Before each restore point the engine runs `Enable-ComputerRestore` on the Windows drive. After a restore point is created, if *Maximum disk usage* is 1-100, it sets the shadow storage limit with `vssadmin resize shadowstorage` to that percentage of the drive (once per value; changing the value applies it again). 0 keeps the current limit. |
-| Disabled / Not configured | System Protection is not changed. If it is off, every attempt fails (`LastResult = Failed`, message mentions `SystemProtectionOff`). |
+It applies to the daily, weekly and monthly frequencies. It does not apply to *Every N hours*, to startups, to the first restore point of a device or to restore points on demand.
 
 | Registry value | Type | Values |
 | --- | --- | --- |
-| `EnsureSystemProtection` | REG_DWORD | 1 = turn on |
-| `MaxStoragePercent` | REG_DWORD | 0-100 (0 = do not change) |
+| `RandomDelayMinutes` | REG_DWORD | 0 to 720 |
 
-> When the space is full, **Windows** deletes the oldest restore points (any origin) to make room. Typical values: 5-10 %.
+## Create a restore point now (on demand)
 
-![System Protection](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/11-setting-system-protection.png)
+Creates one more restore point, outside the schedule, on every device that receives the policy. Use it before a big change, such as a feature update or a new driver.
 
-## 5. Maximum number of restore points kept
+1. Type an identifier, for example `CHG-1042`, and save the profile.
+2. Each device creates the restore point at its next check, up to 15 minutes after the policy arrives, and adds the identifier to the name: `Intune - 2026-12-24 15:10 [CHG-1042]`.
+3. The device remembers the identifier, so it does this once. For another restore point, type another identifier.
 
-| State | Effect |
-| --- | --- |
-| Enabled, 1-64 | After each new restore point, the oldest ones **created by this solution** beyond the limit are deleted (event 1002). Restore points from Windows Update, installers or other tools are never deleted and do not count. |
-| Enabled, 0 / Not configured | No limit; only Windows deletes restore points when the space is full. |
+It ignores the battery condition and recent restore points, but it waits for the minimum free space. *Turn on scheduled restore points* must be enabled.
 
 | Registry value | Type | Values |
 | --- | --- | --- |
-| `MaxRestorePoints` | REG_DWORD | 0-64 |
+| `OnDemandId` | REG_SZ | Up to 64 characters |
 
-The engine identifies its own restore points by sequence number (`OwnedSequences` in the [state key](Verifying-a-Device#3-state)), not by name, so renaming the template does not orphan old ones.
+## Turn on System Protection on the Windows drive
 
-![Retention](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/12-setting-retention.png)
+Windows only creates restore points when System Protection is on for the Windows drive. On many new devices it is off.
 
-## 6. Conditions for creating restore points
+| State | Effect |
+| --- | --- |
+| Enabled | Before creating a restore point, the engine turns System Protection on if it is off (event 1004). It also limits the disk space of the restore points to *Maximum disk usage*, and corrects the limit when something changes it. 0 keeps the limit of Windows. |
+| Disabled or not configured | System Protection is not changed. If it is off, the result is `Failed` and the message says why. |
+
+| Registry value | Type | Values |
+| --- | --- | --- |
+| `EnsureSystemProtection` | REG_DWORD | 1 = turn on, 0 = do not change |
+| `MaxStoragePercent` | REG_DWORD | 0 to 100, in % of the drive |
+
+When the space is full, **Windows** deletes the oldest restore points, whoever created them. 5 to 10% is enough for most devices.
+
+The Windows policy *Turn off System Restore* always wins: while it is enabled, the engine creates nothing and the result is `DisabledByWindowsPolicy`.
+
+## Minimum free space on the Windows drive
+
+Restore points are only created while the drive has at least this much free space. With less, the restore point waits (`WaitingForDiskSpace`) and is created when there is space again. Useful for devices with small drives.
+
+| Registry value | Type | Values |
+| --- | --- | --- |
+| `MinFreeSpaceGB` | REG_DWORD | 0 to 500, 0 = no minimum |
+
+## Maximum number of restore points kept
+
+Keeps the newest restore points **created by Restore Point Manager** and deletes its older ones (event 1002). Restore points of Windows and of other programs do not count and are never deleted.
+
+| Registry value | Type | Values |
+| --- | --- | --- |
+| `MaxRestorePoints` | REG_DWORD | 0 to 64, 0 = no limit |
+
+## Maximum age of the restore points kept
+
+Deletes the restore points **created by Restore Point Manager** that are older than this. The newest one is always kept, so that a device that was off for a long time does not lose its only restore point.
+
+With both limits, a restore point that exceeds either one is deleted. More than 60 days is rarely useful: Windows 11 version 24H2 and later [may refuse to go back to older ones](https://learn.microsoft.com/windows/win32/sr/restoring-the-system).
+
+| Registry value | Type | Values |
+| --- | --- | --- |
+| `MaxAgeDays` | REG_DWORD | 0 to 365, 0 = no limit |
+
+## Conditions for creating restore points
 
 | Field | Registry value | Type | Values | Effect |
 | --- | --- | --- | --- | --- |
-| Do not create on battery power | `SkipOnBattery` | REG_DWORD | 0/1 | On a laptop running on battery, a due restore point waits (`WaitingForACPower`) and is created at the first check after the charger is connected. |
-| Skip if a restore point was created in the last N minutes | `SkipIfRecentMinutes` | REG_DWORD | 0-10080 (7 days) | If **any** restore point (for example one from Windows Update) is newer than N minutes, this one is skipped (event 1003) and the schedule counts as met. 0 = never skip. |
+| Do not create on battery power | `SkipOnBattery` | REG_DWORD | 1 = yes, 0 = no | A restore point that is due waits until the device is plugged in (`WaitingForACPower`) |
+| Skip if a restore point was created in the last N minutes | `SkipIfRecentMinutes` | REG_DWORD | 0 to 10080, 0 = never skip | If there is a newer restore point, from Windows Update for example, this one is skipped (`SkippedRecentRestorePoint`) until the next scheduled time |
 
-![Conditions](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/13-setting-conditions.png)
+## Write a detailed log
 
-## Ready-made combinations
+Also logs what each check decided and why. Turn it on only while you look into a problem. The [log](Verifying-a-Device#log) never uses more than 2 MB.
 
-See [Reference profiles](Reference-Profiles) for suggested combinations (standard daily, laptops, kiosks, before monthly patching).
+| Registry value | Type | Values |
+| --- | --- | --- |
+| `VerboseLog` | REG_DWORD | 1 = detailed, 0 = normal |

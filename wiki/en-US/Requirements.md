@@ -6,35 +6,38 @@
 
 | Item | Requirement |
 | --- | --- |
-| Operating system | Windows 10 version 1809 or later or Windows 11, client editions (Pro, Enterprise, Education). System Restore does not exist on Windows Server. |
-| PowerShell | Windows PowerShell 5.1 (built into Windows). PowerShell 7 is not needed. |
-| Services | Volume Shadow Copy (`VSS`) and Microsoft Software Shadow Copy Provider must not be disabled. |
-| Disk | Free space on the Windows drive for shadow storage; the [System Protection](Policy-Reference#4-turn-on-system-protection-on-the-windows-drive) setting can reserve it. |
-| Policies | System Restore must not be turned off by the Windows policy *Turn off System Restore* (`DisableSR`). |
-| Execution policy | A Group Policy `AllSigned` execution policy blocks unsigned scripts; sign the scripts in that case. |
+| Windows | Windows 10 version 1809 or later, or Windows 11, in the Pro, Enterprise or Education editions. Windows Server has no System Restore. |
+| Processor | x64 or ARM64. There is no version for 32-bit Windows. |
+| Services | *Volume Shadow Copy* (`VSS`) and *Microsoft Software Shadow Copy Provider* (`swprv`) must not be disabled. They start on their own when needed. |
+| Disk | Free space on the Windows drive. Windows needs at least 300 MB for restore points; 5 to 10% of the drive is a good limit. |
+| Windows policies | *Turn off System Restore* must not be enabled in another profile or GPO. |
+| Application control | The program is not signed. If the devices use App Control for Business, AppLocker or attack surface reduction rules, read [the program is not signed](Security-Model#the-program-is-not-signed) first. |
+
+The program does not need PowerShell or .NET, and it does not use the network.
 
 ## Tenant
 
-| Item | Requirement |
+| To | You need |
 | --- | --- |
-| Intune role | Policy and Profile Manager (or Intune Administrator) to import the ADMX and create the profile and the script. |
-| License for the platform script | Any Intune license. |
-| License for Remediations (optional) | Windows Enterprise E3/E5, Education A3/A5 or Windows 365/AVD equivalents, **and** *Windows license verification* turned on under **Tenant administration** > **Connectors and tokens** > **Windows data**. |
-| Devices | Enrolled, Entra joined or hybrid joined, in a device group. |
+| Import the ADMX and create the profile | The role *Policy and Profile Manager* or *Intune Administrator* |
+| Add the Win32 app | The role *Application Manager* or *Intune Administrator* |
+| Use Remediations (optional) | Windows Enterprise E3 or E5, Education A3 or A5, or Windows VDA per user, and the Windows license verification turned on in **Tenant administration** > **Connectors and tokens** > **Windows data** |
+| Assign | A device group. The policies are for computers, not for users. |
 
-![Remediations require Windows license verification](https://raw.githubusercontent.com/sesantanajr/Intune-RestorePointManager/main/docs/images/intune/18-remediations-license-prereq.png)
+Win32 apps are installed by the Intune Management Extension, which Intune puts on the device by itself. The devices must be Microsoft Entra joined, registered or hybrid joined.
 
-*When the license verification is off, Intune shows this banner on the Remediations page. Use the [platform script](Engine-Deployment-Options) in that case.*
+## Files
 
-## Files you need
-
-All of them are in one zip: **[download the latest release](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip)**. Or take them from the `main` branch:
+Everything is in [one zip](https://github.com/sesantanajr/Intune-RestorePointManager/releases/latest/download/Intune-RestorePointManager.zip):
 
 | File | Used in |
 | --- | --- |
-| `policies/RestorePointManager.admx` | Intune ADMX import / Group Policy Central Store |
-| `policies/en-US/RestorePointManager.adml` | Intune ADMX import (English UI) |
-| `policies/intune-pt-BR/RestorePointManager.adml` | Intune ADMX import (Portuguese UI) |
-| `scripts/Install-RestorePointManager.ps1` | Platform script, or remediation script |
-| `scripts/Detect-RestorePointManager.ps1` | Remediations detection script |
-| `scripts/Uninstall-RestorePointManager.ps1` | Removal |
+| `installers\RestorePointManager-x64.intunewin`, `-arm64.intunewin` | [Intune Win32 app](Intune-Deployment-Step-by-Step#part-3-add-the-app) |
+| `installers\RestorePointManager-x64.msi`, `-arm64.msi` | [Other tools](Engine-Deployment-Options), or a single device |
+| `policies\RestorePointManager.admx` | Intune import, or the Central Store of Group Policy |
+| `policies\en-US\RestorePointManager.adml` | The same, for a console in English |
+| `policies\pt-BR\RestorePointManager.adml` | The same, for a console in Portuguese |
+| `policies\extras\` | Only for tenants that [already have the 1.0 ADMX](Upgrade-and-Uninstall#the-new-policies) |
+| `scripts\Install-RestorePointManager.ps1` | Platform script or Remediation, instead of the Win32 app |
+| `scripts\Detect-RestorePointManager.ps1` | [Remediation](Engine-Deployment-Options#remediations-report-and-repair): report and repair |
+| `scripts\Uninstall-RestorePointManager.ps1` | Removal by script |

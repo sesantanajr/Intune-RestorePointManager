@@ -2,34 +2,73 @@
 
 # Troubleshooting
 
-Start with `LastResult` and `LastMessage` in [Verifying a device](Verifying-a-Device#3-state).
-
-| Symptom | Likely cause | Fix |
-| --- | --- | --- |
-| Policy key missing | Profile not assigned to the device, or not synced yet | Check the assignment (device group); sync the device; see the profile state on the device page |
-| `NotEnabled` | *Turn on scheduled restore points* is not **Enabled** | Enable it in the profile |
-| Task missing | Engine not installed | Check the platform script status for the device; or use Remediations to self-repair |
-| `Failed`, message mentions `SystemProtectionOff` | System Protection is off for the Windows drive | Enable the [System Protection policy](Policy-Reference#4-turn-on-system-protection-on-the-windows-drive), or turn it on in *System Properties* |
-| `Failed`, message `SystemRestore.CreateRestorePoint returned <number>` (without the SystemProtectionOff hint) | Windows refused it: shadow storage too small, disk full or a VSS problem | Raise *Maximum disk usage*; free disk space; check that the `VSS` service is not disabled |
-| `DisabledByWindowsPolicy` | `DisableSR` policy (Computer Configuration > Administrative Templates > System > System Restore > *Turn off System Restore*) | Remove that setting from other profiles/GPOs |
-| Restore point at a different hour than expected | Device local time zone, device off at that time, or up to 15 minutes of delay | Expected: see [Frequency and schedule](Frequency-and-Schedule#precision) |
-| Two restore points on the first day | First check after install plus the first scheduled slot | Expected, once |
-| *At every startup* does not create after a shutdown | Fast Startup: shutdown is not a new boot | Use *Restart*, or disable Fast Startup by your own policy |
-| Name shows a default date format | Invalid *Date format* or *Time format* | See the warning in the log and fix the format |
-| Old restore points disappear | Windows deletes the oldest when the space is full (any origin), or retention removed the solution's own ones | Raise *Maximum disk usage* or *Maximum number kept* |
-| Platform script shows *Failed* | Script ran without SYSTEM rights or in 32-bit, or the folder is locked | Check the script settings (*logged on credentials: No*, *64 bit: Yes*); read `Logs\Install.log` |
-| Scripts blocked by execution policy | GPO `AllSigned` (`MachinePolicy` scope) | Sign the scripts with your code-signing certificate |
-
-## Collect what support needs
+Start here, in an elevated PowerShell on the device:
 
 ```powershell
-$o = "$env:TEMP\rpm-diag"; New-Item $o -ItemType Directory -Force | Out-Null
-Get-ItemProperty HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager | Out-File "$o\policy.txt"
-Get-ItemProperty HKLM:\SOFTWARE\Jornada365\RestorePointManager\State | Out-File "$o\state.txt"
-Get-ComputerRestorePoint | Out-File "$o\restore-points.txt"
-vssadmin list shadowstorage | Out-File "$o\shadowstorage.txt"
-Copy-Item "$env:ProgramData\Jornada365\RestorePointManager\Logs\*" $o
-Compress-Archive "$o\*" "$env:TEMP\rpm-diag.zip" -Force
+& "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe" diagnose
 ```
 
-Review the files before sharing them: they contain the device name.
+It checks Windows, the policy, the scheduled task, the services, System Protection and the disk. For each problem it says how to fix it.
+
+## No restore points
+
+| What you see | Cause | Solution |
+| --- | --- | --- |
+| The program does not exist | The app was not installed | [The app is not installed](#the-app-is-not-installed) |
+| `NotEnabled` | The profile did not arrive, or *Turn on scheduled restore points* is not enabled | Check the assignment, sync the device and wait 15 minutes |
+| `Failed`, and the message mentions `SystemProtectionOff` | System Protection is off for the Windows drive | Enable [Turn on System Protection on the Windows drive](Policy-Reference#turn-on-system-protection-on-the-windows-drive) |
+| `Failed`, with an error of `SRSetRestorePointW` | The disk is full, the restore point storage is too small, or a Volume Shadow Copy service has a problem | Free some space, raise *Maximum disk usage*, and look for errors of the sources `VSS` and `volsnap` in the event logs |
+| `DisabledByWindowsPolicy` | Another profile or GPO enables *Turn off System Restore* | Set it to *Not configured*: **Administrative Templates** > **System** > **System Restore** |
+| `WaitingForACPower` | The device is on battery | Plug it in, or change the [conditions](Policy-Reference#conditions-for-creating-restore-points) |
+| `WaitingForDiskSpace` | The drive has less than the [minimum free space](Policy-Reference#minimum-free-space-on-the-windows-drive) | Free some space, or lower the minimum |
+| `SkippedRecentRestorePoint` | There is a restore point from the last minutes that you configured | Nothing: the device already has one |
+
+After a failure the engine waits before it tries again: 15 minutes, then 30, up to 6 hours. To try at once, run `RestorePointManager.exe create`.
+
+## The app is not installed
+
+| What you see | Cause | Solution |
+| --- | --- | --- |
+| Intune shows no status for the app | The Intune Management Extension has not checked yet | Wait up to an hour, or restart its service on the device |
+| *Not applicable* | Wrong architecture, or an old Windows | ARM devices need the ARM64 app. Windows must be 1809 or later. |
+| Error `0x87D1041C` (installed, but not detected) | The detection rule does not match | Compare it with the [step-by-step manual](Intune-Deployment-Step-by-Step#part-3-add-the-app). The most common mistake is *Yes* in *Associated with a 32-bit app*. |
+| Error 1603 (`0x80070643`) | A step of the installation failed | Look for `error` in the log of Windows Installer: run `msiexec /i RestorePointManager-x64.msi /qn /l*v C:\Windows\Temp\rpm.log` in an elevated prompt |
+| Error 1625 (`0x80070659`) | A policy of the device forbids the installation | Check the policies of Windows Installer and App Control |
+| Error 1633 (`0x80070661`), or 1603 on a device with an ARM processor | The MSI is for the other type of processor | Use the other one |
+| Installed, but the program never runs | App Control, AppLocker or an attack surface reduction rule blocks it, because it is not signed | [The program is not signed](Security-Model#the-program-is-not-signed) |
+
+The log of the Intune Management Extension is `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneManagementExtension.log`, and the one of the apps is `AppWorkload.log`, in the same folder.
+
+## Something looks wrong
+
+| What you see | Explanation |
+| --- | --- |
+| Two restore points on the first day | The first one is created right after the installation, and the second one at the scheduled time |
+| A restore point every 15 minutes | The device still has version 1.0, which may not notice what it creates on recent versions of Windows. [Upgrade it](Upgrade-and-Uninstall#from-version-10). |
+| Restore points at another time | The device was off or asleep, or it waited for a condition. The times are local to each device. |
+| All devices create restore points at the same minute | [Spread the restore points over a period](Policy-Reference#spread-the-restore-points-over-a-period) |
+| The name has another date format | The format in the policy is not valid. `status` shows a warning. |
+| Old restore points disappear | Windows deletes the oldest ones when the storage is full. A feature update of Windows usually deletes all of them. |
+| Windows does not go back to an old restore point | Windows 11 version 24H2 and later only accept restore points that [pass security checks](https://learn.microsoft.com/windows/win32/sr/restoring-the-system), and may refuse the ones older than 60 days |
+| A restore point on demand did not appear | The identifier was used before. Type a new one. |
+| Event 1007 comes back every day | A version 1.0 script is still assigned and installs it again. [Remove the assignment](Upgrade-and-Uninstall#from-version-10). |
+| The task runs for several minutes | It is waiting for the exact time of the next restore point |
+
+## Before you open an issue
+
+This puts everything useful in one file:
+
+```powershell
+$rpm = "$env:ProgramFiles\Jornada365\RestorePointManager\RestorePointManager.exe"
+$folder = New-Item "$env:TEMP\rpm-$(Get-Date -Format yyyyMMdd-HHmmss)" -ItemType Directory
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+foreach ($command in 'status', 'diagnose', 'list') { & $rpm $command | Out-File "$folder\$command.txt" -Encoding utf8 }
+Copy-Item "$env:SystemRoot\Logs\RestorePointManager\*.log*" $folder
+Get-ItemProperty HKLM:\SOFTWARE\Policies\Jornada365\RestorePointManager -ErrorAction Ignore | Out-File "$folder\policy.txt" -Encoding utf8
+Compress-Archive "$folder\*" "$folder.zip"
+"$folder.zip"
+```
+
+Look at the files before you share them. They can have the name of the device and the names of your restore points.
+
+[Open an issue](https://github.com/sesantanajr/Intune-RestorePointManager/issues/new/choose)
