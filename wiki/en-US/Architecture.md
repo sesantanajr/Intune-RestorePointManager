@@ -33,7 +33,7 @@ A service would stay in memory all day to work for a few seconds. The task takes
 5. **Is there one already?** If its own restore point for this time is already there, it only adds it to its list. If the policy says so, a recent restore point of any origin also counts.
 6. **Create.** It turns System Protection on and sets the disk limit when the policy asks for it, and calls the System Restore API of Windows (`SRSetRestorePointW`).
 7. **Verify.** Windows can answer *success* without creating anything, and it shows a new restore point only a second or two later. The engine looks for it for up to 5 minutes, and only then reports `Created`, or a failure.
-8. **Delete old ones**, but only its own.
+8. **Apply the limits.** It deletes old restore points, but only its own, and corrects the disk limit. It also does this after a change of the policy and every 6 hours, even while a restore point waits.
 
 ## Which restore points are its own
 

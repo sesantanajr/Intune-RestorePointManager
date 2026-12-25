@@ -33,7 +33,7 @@ Um serviço ficaria na memória o dia inteiro para trabalhar por alguns segundos
 5. **Já existe um?** Se o ponto dele para este horário já existir, ele só o coloca na lista. Se a política pedir, um ponto recente de qualquer origem também conta.
 6. **Criar.** Ele liga a Proteção do Sistema e define o limite de disco, quando a política pede, e chama a API da Restauração do Sistema do Windows (`SRSetRestorePointW`).
 7. **Conferir.** O Windows pode responder *sucesso* sem criar nada, e só mostra um ponto novo um ou dois segundos depois. O motor o procura por até 5 minutos, e só então informa `Created`, ou uma falha.
-8. **Apagar os antigos**, mas só os dele.
+8. **Aplicar os limites.** Ele apaga pontos antigos, mas só os dele, e corrige o limite de disco. Também faz isso depois de uma mudança na política e a cada 6 horas, mesmo enquanto um ponto espera.
 
 ## Quais pontos são dele
 
