@@ -1,6 +1,6 @@
 [English](Group-Policy-Deployment) · **Português (Brasil)**
 
-# Implantação por Diretiva de Grupo
+# Implantação por Política de Grupo
 
 O mesmo ADMX e o mesmo MSI funcionam com o Active Directory.
 
@@ -38,7 +38,7 @@ Sem uma ferramenta, use a mesma GPO:
 2. **Configuração do Computador** > **Políticas** > **Configurações de Software** > **Instalação de software** > **Novo** > **Pacote**. Digite o caminho de rede completo, como `\\servidor\compartilhamento\RestorePointManager-x64.msi`, em vez de procurar em uma pasta local, e escolha **Atribuído**.
 3. Os computadores o instalam na próxima vez que iniciarem. Dispositivos ARM precisam de outra GPO, com o MSI ARM64.
 
-Os testes automáticos do projeto instalam o MSI com o `msiexec`. Experimente a instalação de software da Diretiva de Grupo primeiro em um computador.
+Os testes automáticos do projeto instalam o MSI com o `msiexec`. Experimente a instalação de software da Política de Grupo primeiro em um computador.
 
 ## 4. Confira um computador
 

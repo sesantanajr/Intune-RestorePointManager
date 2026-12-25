@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/hero-banner.png" alt="Restore Point Manager: pontos de restauração do Windows agendados e configurados por política no Intune ou na Diretiva de Grupo" width="100%">
+  <img src="assets/branding/hero-banner.png" alt="Restore Point Manager: pontos de restauração do Windows agendados e configurados por política no Intune ou na Política de Grupo" width="100%">
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
   <sub><a href="#downloads">Todos os downloads</a> · <a href="#implantar-com-o-intune">Implantar com o Intune</a> · <a href="https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Inicio">Wiki</a> · <a href="CHANGELOG.md">O que mudou (em inglês)</a></sub>
 </p>
 
-O **Intune Restore Point Manager** cria pontos de restauração do Windows de forma agendada, nos dispositivos que você gerencia com o Microsoft Intune ou com a Diretiva de Grupo. Quando um driver, uma atualização ou uma configuração quebra um dispositivo, existe um ponto recente para onde voltar.
+O **Intune Restore Point Manager** cria pontos de restauração do Windows de forma agendada, nos dispositivos que você gerencia com o Microsoft Intune ou com a Política de Grupo. Quando um driver, uma atualização ou uma configuração quebra um dispositivo, existe um ponto recente para onde voltar.
 
 Você decide tudo por **políticas ADMX**: o nome, o agendamento, quanto disco usar, quantos pontos manter e quando não criar. Um pequeno programa nativo no dispositivo lê as políticas e faz o trabalho.
 
@@ -65,7 +65,7 @@ Windows             Windows 11 Enterprise 25H2 (26200.10251)
 
 Algo não está certo? O `RestorePointManager.exe diagnose` encontra o problema e diz como corrigir.
 
-Usa a Diretiva de Grupo ou outra ferramenta? Veja a [implantação por Diretiva de Grupo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-por-GPO) e as [outras formas de instalar](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Opcoes-de-Instalacao-do-Motor). Já usa a versão 1.0? Seus perfis continuam funcionando: veja [como atualizar](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Atualizacao-e-Desinstalacao#a-partir-da-versão-10).
+Usa a Política de Grupo ou outra ferramenta? Veja a [implantação por Política de Grupo](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Implantacao-por-GPO) e as [outras formas de instalar](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Opcoes-de-Instalacao-do-Motor). Já usa a versão 1.0? Seus perfis continuam funcionando: veja [como atualizar](https://github.com/sesantanajr/Intune-RestorePointManager/wiki/Atualizacao-e-Desinstalacao#a-partir-da-versão-10).
 
 ## As políticas
 

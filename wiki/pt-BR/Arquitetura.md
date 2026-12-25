@@ -8,8 +8,8 @@
 
 | Parte | Onde | O que faz |
 | --- | --- | --- |
-| ADMX e ADML | Intune, ou Repositório Central da Diretiva de Grupo | Descrevem as políticas para o console |
-| Política | `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager` | A única configuração do motor. Quem a grava é o Intune ou a Diretiva de Grupo. |
+| ADMX e ADML | Intune, ou Repositório Central da Política de Grupo | Descrevem as políticas para o console |
+| Política | `HKLM\SOFTWARE\Policies\Jornada365\RestorePointManager` | A única configuração do motor. Quem a grava é o Intune ou a Política de Grupo. |
 | Motor | `C:\Program Files\Jornada365\RestorePointManager\RestorePointManager.exe` | Lê a política, decide, cria o ponto, apaga os antigos dele e termina |
 | Tarefa agendada | `\Jornada365\Restore Point Manager` | Executa o motor como SYSTEM, 5 minutos depois que o Windows inicia e a cada 15 minutos |
 | Estado | `HKLM\SOFTWARE\Jornada365\RestorePointManager\State` | O que o motor precisa lembrar e o que os [relatórios leem](Conferindo-um-Dispositivo#valores-para-scripts-e-inventário) |

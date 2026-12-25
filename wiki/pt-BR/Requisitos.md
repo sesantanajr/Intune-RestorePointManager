@@ -34,7 +34,7 @@ Está tudo em [um zip](https://github.com/sesantanajr/Intune-RestorePointManager
 | --- | --- |
 | `installers\RestorePointManager-x64.intunewin`, `-arm64.intunewin` | [Aplicativo Win32 do Intune](Implantacao-no-Intune-Passo-a-Passo#parte-3-adicionar-o-aplicativo) |
 | `installers\RestorePointManager-x64.msi`, `-arm64.msi` | [Outras ferramentas](Opcoes-de-Instalacao-do-Motor), ou um único dispositivo |
-| `policies\RestorePointManager.admx` | Importação no Intune, ou Repositório Central da Diretiva de Grupo |
+| `policies\RestorePointManager.admx` | Importação no Intune, ou Repositório Central da Política de Grupo |
 | `policies\pt-BR\RestorePointManager.adml` | O mesmo, para um console em português |
 | `policies\en-US\RestorePointManager.adml` | O mesmo, para um console em inglês |
 | `policies\extras\` | Só para tenants que [já têm o ADMX da 1.0](Atualizacao-e-Desinstalacao#as-políticas-novas) |

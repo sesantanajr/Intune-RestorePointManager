@@ -53,7 +53,7 @@
 **Referência**
 * [Formas de instalar](Opcoes-de-Instalacao-do-Motor)
 * [Importação do ADMX no Intune](Importacao-do-ADMX-no-Intune)
-* [Diretiva de Grupo (GPO)](Implantacao-por-GPO)
+* [Política de Grupo (GPO)](Implantacao-por-GPO)
 * [Arquitetura](Arquitetura)
 * [Modelo de segurança](Modelo-de-Seguranca)
 * [Limitações conhecidas](Limitacoes-Conhecidas)

@@ -23,10 +23,10 @@ Uma verificação leva alguns milissegundos. Criar um ponto leva de alguns segun
 Não, só para instalar.
 
 **Funciona sem o Intune?**
-Sim, com a [Diretiva de Grupo](Implantacao-por-GPO) ou com qualquer ferramenta que instale um MSI e grave valores no registro.
+Sim, com a [Política de Grupo](Implantacao-por-GPO) ou com qualquer ferramenta que instale um MSI e grave valores no registro.
 
 **Funciona no Windows Home?**
-O Windows Home tem a Restauração do Sistema, mas não pode ser gerenciado pelo Intune nem pela Diretiva de Grupo. O projeto não o testa.
+O Windows Home tem a Restauração do Sistema, mas não pode ser gerenciado pelo Intune nem pela Política de Grupo. O projeto não o testa.
 
 **Funciona no Windows Server?**
 Não. O Windows Server não tem Restauração do Sistema, e o instalador avisa.

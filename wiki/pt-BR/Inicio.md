@@ -4,7 +4,7 @@
 
 # Intune Restore Point Manager
 
-O Restore Point Manager cria **pontos de restauração do Windows de forma agendada**, nos dispositivos que você gerencia com o Microsoft Intune ou com a Diretiva de Grupo. Quando um driver, uma atualização ou uma configuração quebra um dispositivo, existe um ponto recente para onde voltar.
+O Restore Point Manager cria **pontos de restauração do Windows de forma agendada**, nos dispositivos que você gerencia com o Microsoft Intune ou com a Política de Grupo. Quando um driver, uma atualização ou uma configuração quebra um dispositivo, existe um ponto recente para onde voltar.
 
 Você decide tudo por **políticas ADMX**: o nome, o agendamento, quanto disco usar, quantos pontos manter e quando não criar. Um pequeno programa nativo em cada dispositivo lê as políticas e faz o trabalho.
 

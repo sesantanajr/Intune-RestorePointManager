@@ -7,7 +7,7 @@ O motor executa como SYSTEM, porque o Windows só deixa administradores criarem 
 | O quê | Quem pode alterar | Como |
 | --- | --- | --- |
 | Programa, em `C:\Program Files` | Administradores e SYSTEM | Permissões de Arquivos de Programas |
-| Política, em `HKLM\SOFTWARE\Policies` | Administradores, Intune e Diretiva de Grupo | Permissões da chave |
+| Política, em `HKLM\SOFTWARE\Policies` | Administradores, Intune e Política de Grupo | Permissões da chave |
 | Estado, em `HKLM\SOFTWARE\Jornada365` | Administradores e SYSTEM | Permissões de `HKLM\SOFTWARE` |
 | Log e arquivo de bloqueio, em `%SystemRoot%\Logs` | Administradores e SYSTEM. Os usuários podem ler o log. | Permissões da pasta do Windows |
 | Tarefa agendada | Administradores e SYSTEM. Os usuários podem vê-la. | Permissões da tarefa |

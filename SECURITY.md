@@ -14,7 +14,7 @@ Please do not describe the problem in a public issue.
 1. If the [Security tab](https://github.com/sesantanajr/Intune-RestorePointManager/security) of the repository has the button **Report a vulnerability**, use it. Only the maintainer sees the report.
 2. If not, [open an issue](https://github.com/sesantanajr/Intune-RestorePointManager/issues/new) that only says that you have a security report, without details. The maintainer will arrange a private channel.
 
-Tell us the version, the version of Windows, how to reproduce the problem, and what someone could do with it. You can write in English or Portuguese. This is a project of one person in their free time: expect an answer in days, not in hours.
+Tell us the version, the version of Windows, how to reproduce the problem, and what someone could do with it. You can write in English or Portuguese. This is a community project with one maintainer: expect an answer in days, not in hours.
 
 ## Good to know
 

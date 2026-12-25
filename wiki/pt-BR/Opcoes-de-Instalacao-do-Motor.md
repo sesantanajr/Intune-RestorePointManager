@@ -6,7 +6,7 @@ O perfil só grava configurações. O programa que as lê é instalado uma vez e
 
 | | Aplicativo Win32 | Remediation | Script de plataforma | MSI com outra ferramenta |
 | --- | --- | --- | --- | --- |
-| Melhor para | **Quase todo mundo** | Tenants com a licença, que também querem um relatório de saúde | Tenants que não usam aplicativos Win32 | Diretiva de Grupo, Configuration Manager, outro MDM |
+| Melhor para | **Quase todo mundo** | Tenants com a licença, que também querem um relatório de saúde | Tenants que não usam aplicativos Win32 | Política de Grupo, Configuration Manager, outro MDM |
 | Acesso do dispositivo à Internet | Só ao Intune | github.com | github.com | Conforme a ferramenta |
 | Instala de novo se alguém remover | Sim, em cerca de 24 horas | Sim, no agendamento dela | Não | Depende da ferramenta |
 | Relatório | Instalado ou não | Saúde, último resultado e último ponto de cada dispositivo | Se o script executou | Depende da ferramenta |

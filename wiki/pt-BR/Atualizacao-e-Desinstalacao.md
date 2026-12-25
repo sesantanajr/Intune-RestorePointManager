@@ -35,7 +35,7 @@ Use só um deles: não importe o arquivo extra junto com o ADMX completo da vers
 
 Você não precisa das políticas novas para atualizar. Sem elas, tudo funciona como na 1.0.
 
-Com a **Diretiva de Grupo** não há o que escolher: [troque os arquivos do Repositório Central](Implantacao-por-GPO) pelos novos.
+Com a **Política de Grupo** não há o que escolher: [troque os arquivos do Repositório Central](Implantacao-por-GPO) pelos novos.
 
 ## Para uma versão mais nova
 
@@ -69,6 +69,6 @@ Se você instalou de outra forma, remova a atribuição dela e execute `scripts\
 | --- | --- |
 | O programa, a tarefa agendada e a origem de eventos | Os pontos de restauração: eles pertencem ao Windows |
 | O log e o estado salvo | A Proteção do Sistema e o limite de disco dela, como estão |
-| | Os valores das políticas, que pertencem ao Intune ou à Diretiva de Grupo |
+| | Os valores das políticas, que pertencem ao Intune ou à Política de Grupo |
 
 Para apagar também os pontos de um dispositivo: **Proteção do Sistema** > **Configurar** > **Excluir**. Isso apaga **todos** os pontos, inclusive os do Windows.
