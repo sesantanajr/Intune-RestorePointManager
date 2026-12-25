@@ -38,14 +38,26 @@
                  Condition="Installed AND NOT REMOVE AND NOT REINSTALL AND NOT PATCH" />
 
     <!-- System Restore exists on Windows 10 and 11 only. ALLOWSERVER=1 is for automated tests of the installer. -->
-    <Property Id="WINDOWSBUILD">
+    <Property Id="CURRENTBUILD">
       <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" />
     </Property>
     <Property Id="ALLOWSERVER" Secure="yes" />
-    <Launch Condition="Installed OR WINDOWSBUILD &gt;= 17763"
+    <Launch Condition="Installed OR CURRENTBUILD &gt;= 17763"
             Message="Restore Point Manager needs Windows 10 version 1809 or later, or Windows 11. / O Restore Point Manager precisa do Windows 10 versão 1809 ou posterior, ou do Windows 11." />
     <Launch Condition="Installed OR MsiNTProductType = 1 OR ALLOWSERVER = 1"
             Message="Restore Point Manager does not run on Windows Server, which has no System Restore. / O Restore Point Manager não funciona no Windows Server, que não tem Restauração do Sistema." />
+
+    <?if $(sys.BUILDARCHSHORT) = X64 ?>
+    <!--
+      Windows 11 for ARM accepts x64 packages, but cannot load the x64 library that runs the program (see WixQuietExec
+      below). This way the package says what to do instead of failing at the end.
+    -->
+    <Property Id="PROCESSOR">
+      <RegistrySearch Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Session Manager\Environment" Name="PROCESSOR_ARCHITECTURE" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR PROCESSOR &lt;&gt; &quot;ARM64&quot;"
+            Message="This device has an ARM processor. Use RestorePointManager-arm64.msi. / Este dispositivo tem processador ARM. Use o RestorePointManager-arm64.msi." />
+    <?endif?>
 
     <!-- Always Program Files, where only administrators can write: the program runs as SYSTEM. -->
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -57,6 +69,9 @@
     <Feature Id="Main" Title="Restore Point Manager" AllowAbsent="no" AllowAdvertise="no">
       <Component Directory="ProgramFolder">
         <File Id="Engine" Name="RestorePointManager.exe" Source="$(Exe)" KeyPath="yes" />
+        <!-- Also when something else created them, like the install script. Only empty folders are removed. -->
+        <RemoveFolder Id="ProgramFolder" On="uninstall" />
+        <RemoveFolder Id="CompanyFolder" Directory="CompanyFolder" On="uninstall" />
         <!-- The message file is part of Windows; see src/win/eventlog.rs. -->
         <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\RestorePointManager">
           <RegistryValue Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\EventLogMessages.dll" />

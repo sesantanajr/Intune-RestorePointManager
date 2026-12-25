@@ -35,7 +35,9 @@ pub const INSTALLED_AT: &str = "InstalledAt";
 
 /// Values that only version 1.0 used.
 pub const V1_OWNED_SEQUENCES: &str = "OwnedSequences";
-pub const V1_LEFTOVERS: [&str; 3] = [V1_OWNED_SEQUENCES, "AppliedMaxStoragePercent", "InstalledEngineSha256"];
+/// Written by its install script, so it is there even when the engine never created anything.
+pub const V1_INSTALLED: &str = "InstalledEngineSha256";
+pub const V1_LEFTOVERS: [&str; 3] = [V1_OWNED_SEQUENCES, "AppliedMaxStoragePercent", V1_INSTALLED];
 
 /// A set of named values. The registry in production, a map in the tests.
 pub trait Store {

@@ -26,6 +26,11 @@ struct Fake {
     /// The device loses power while the restore point is being created.
     power_loss: Cell<bool>,
     creation_error: RefCell<Option<String>>,
+    /// Windows says that it created a restore point, and did nothing.
+    creates_nothing: Cell<bool>,
+    /// Seconds until Windows shows a new restore point.
+    appears_after: Cell<i64>,
+    hidden_until: RefCell<BTreeMap<u32, Utc>>,
     removal_error: Cell<bool>,
     enumeration_error: Cell<bool>,
     log: RefCell<Vec<(Level, String)>>,
@@ -66,6 +71,9 @@ impl Fake {
             frequency: Cell::new(None),
             power_loss: Cell::new(false),
             creation_error: RefCell::default(),
+            creates_nothing: Cell::new(false),
+            appears_after: Cell::new(2),
+            hidden_until: RefCell::default(),
             removal_error: Cell::new(false),
             enumeration_error: Cell::new(false),
             log: RefCell::default(),
@@ -152,7 +160,9 @@ impl Host for Fake {
         if self.enumeration_error.get() {
             return Err(Failure::new("WMI is broken"));
         }
-        Ok(self.points.borrow().clone())
+        let hidden = self.hidden_until.borrow();
+        let shows = |point: &&RestorePoint| hidden.get(&point.sequence).is_none_or(|until| self.now.get() >= *until);
+        Ok(self.points.borrow().iter().filter(shows).cloned().collect())
     }
     fn protection_is_on(&self) -> bool {
         self.wrong_protection.get().unwrap_or(self.protection.get())
@@ -191,16 +201,19 @@ impl Host for Fake {
         // Windows answers "success" and creates nothing when the last restore point is too recent.
         let minutes = i64::from(self.frequency.get().unwrap_or(1440));
         let newest = self.points.borrow().iter().filter_map(|point| point.created).max();
-        if minutes > 0 && newest.is_some_and(|newest| self.now.get().minutes_since(newest) < minutes) {
+        let is_too_recent = minutes > 0 && newest.is_some_and(|newest| self.now.get().minutes_since(newest) < minutes);
+        if is_too_recent || self.creates_nothing.get() {
             return Ok(());
         }
-        self.now.set(Utc(self.now.get().0 + 20 * 10_000_000)); // it takes a while
-        self.foreign(name, "2026-01-01T00:00:00");
+        let sequence = self.foreign(name, "2026-01-01T00:00:00");
         let mut points = self.points.borrow_mut();
         let point = points.last_mut().unwrap();
         point.created = Some(self.now.get());
         point.kind = kind;
         drop(points);
+        self.pause(Duration::from_secs(9));
+        let shown = Utc(self.now.get().0 + self.appears_after.get() * TICKS_PER_SECOND);
+        self.hidden_until.borrow_mut().insert(sequence, shown);
         if self.storage.get().is_none() {
             self.storage.set(Some(Storage { used: 1, limit: 4 * GIGABYTE, volume: 200 * GIGABYTE }));
         }
@@ -214,7 +227,7 @@ impl Host for Fake {
         Ok(())
     }
     fn pause(&self, duration: Duration) {
-        self.now.set(Utc(self.now.get().0 + duration.as_secs() as i64 * 10_000_000));
+        self.now.set(Utc(self.now.get().0 + duration.as_secs() as i64 * TICKS_PER_SECOND));
     }
     fn log(&self, level: Level, text: &str) {
         self.log.borrow_mut().push((level, text.into()));
@@ -299,7 +312,7 @@ fn first_run_creates_a_restore_point_and_saves_the_result() {
     assert_eq!(text(state::HEALTH), "Healthy");
     assert_eq!(text(state::LAST_MESSAGE), "Restore point \"Intune - 2026-12-12 10:00\" created (sequence 100).");
     assert_eq!(text(state::LAST_CREATED_NAME), "Intune - 2026-12-12 10:00");
-    assert_eq!(text(state::LAST_CREATED_TIME), "2026-12-12T10:00:20.0000000-03:00");
+    assert_eq!(text(state::LAST_CREATED_TIME), "2026-12-12T10:00:00.0000000-03:00");
     assert_eq!(text(state::LAST_SATISFIED), "2026-12-12T10:00:00.0000000-03:00");
     assert_eq!(text(state::NEXT_DUE), "2026-12-12T12:00:00.0000000-03:00");
     assert_eq!(text(state::ENGINE_VERSION), VERSION);
@@ -522,79 +535,26 @@ fn an_interrupted_creation_is_repaired_in_the_next_run() {
 
 #[test]
 fn success_without_a_restore_point_is_a_failure() {
-    struct Silent(Fake);
-    // Only the creation differs: it reports success and does nothing.
-    impl Host for Silent {
-        fn create_restore_point(&self, _: &str, _: u32) -> Result<(), Failure> {
-            Ok(())
-        }
-        fn now(&self) -> Utc {
-            self.0.now()
-        }
-        fn zone(&self) -> &dyn Zone {
-            self.0.zone()
-        }
-        fn session_start(&self) -> Option<Utc> {
-            self.0.session_start()
-        }
-        fn device(&self) -> &Device {
-            self.0.device()
-        }
-        fn policy(&self) -> Result<Values, Failure> {
-            self.0.policy()
-        }
-        fn remove_previous_version(&self) -> Result<Option<String>, Failure> {
-            self.0.remove_previous_version()
-        }
-        fn restore_is_disabled_by_policy(&self) -> bool {
-            self.0.restore_is_disabled_by_policy()
-        }
-        fn on_battery(&self) -> bool {
-            self.0.on_battery()
-        }
-        fn free_space(&self) -> Result<u64, Failure> {
-            self.0.free_space()
-        }
-        fn restore_points(&self) -> Result<Vec<RestorePoint>, Failure> {
-            self.0.restore_points()
-        }
-        fn protection_is_on(&self) -> bool {
-            self.0.protection_is_on()
-        }
-        fn turn_on_protection(&self) -> Result<(), Failure> {
-            self.0.turn_on_protection()
-        }
-        fn storage(&self) -> Result<Option<Storage>, Failure> {
-            self.0.storage()
-        }
-        fn limit_storage(&self, percent: u32) -> Result<(), Failure> {
-            self.0.limit_storage(percent)
-        }
-        fn creation_frequency(&self) -> Result<Option<u32>, Failure> {
-            self.0.creation_frequency()
-        }
-        fn set_creation_frequency(&self, value: Option<u32>) -> Result<(), Failure> {
-            self.0.set_creation_frequency(value)
-        }
-        fn remove_restore_point(&self, sequence: u32) -> Result<(), Failure> {
-            self.0.remove_restore_point(sequence)
-        }
-        fn pause(&self, duration: Duration) {
-            self.0.pause(duration);
-        }
-        fn log(&self, level: Level, text: &str) {
-            self.0.log(level, text);
-        }
-        fn event(&self, event: Event, text: &str) {
-            self.0.event(event, text);
-        }
-    }
-    let host = Silent(Fake::new("2026-12-12T12:00:00"));
+    let host = Fake::new("2026-12-12T12:00:00");
+    host.creates_nothing.set(true);
     // The same name already exists: it must not be taken for the new one.
-    host.0.foreign("Intune - 2026-12-12 12:00", "2026-12-12T11:00:00");
+    host.foreign("Intune - 2026-12-12 12:00", "2026-12-12T11:00:00");
     let Outcome::Finished { result, message } = run(&host, &mut Map::default(), &Request::Check) else { panic!() };
     assert_eq!(result, RunResult::Failed);
     assert!(message.contains("no new restore point was found"), "{message}");
+}
+
+/// The trap that made version 1 create a restore point every 15 minutes.
+#[test]
+fn a_restore_point_that_windows_shows_late_is_found() {
+    for seconds in [0, 1, 2, 30, 59] {
+        let host = Fake::new("2026-12-12T12:00:00");
+        host.appears_after.set(seconds);
+        let mut store = Map::default();
+        assert_eq!(check(&host, &mut store), RunResult::Created, "{seconds} s");
+        assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::NotDue);
+        assert_eq!(host.names().len(), 1);
+    }
 }
 
 #[test]
@@ -701,6 +661,44 @@ fn restore_points_of_version_1_are_adopted() {
     assert!(state::V1_LEFTOVERS.iter().all(|name| !store.values.contains_key(*name)));
     assert_eq!(check(host.at("2026-12-10T12:00:00"), &mut store), RunResult::Created);
     assert_eq!(host.names(), ["Intune - 2026-12-09 12:00", "Another program", "Intune - 2026-12-10 12:00"]);
+}
+
+#[test]
+fn restore_points_that_version_1_did_not_notice_are_recognized_by_their_name() {
+    let host = Fake::new("2026-12-10T10:20:00").with(&[("MaxRestorePoints", 2)]);
+    host.set_text("NameTemplate", "V1 {DATE} {TIME}");
+    host.set_text("TimeFormat", "HH:mm:ss");
+    let point = |name: &str, created: &str, kind: u32| {
+        host.foreign(name, created);
+        host.points.borrow_mut().last_mut().unwrap().kind = kind;
+    };
+    point("V1 2026-12-10 09:30:00", "2026-12-10T09:30:02", 12);
+    point("V1 2026-12-10 09:45:00", "2026-12-10T09:46:55", 12);
+    point("V1 2026-12-10 10:00:00", "2026-12-10T10:00:00", 12);
+    // Almost: another time, another type, another name.
+    point("V1 2026-12-10 09:30:00", "2026-12-10T10:05:00", 12);
+    point("V1 2026-12-10 10:06:00", "2026-12-10T10:06:01", 0);
+    point("Intune - 2026-12-10 10:07", "2026-12-10T10:07:01", 12);
+    let mut store = Map::default();
+    // What version 1 leaves when it always fails: no list of restore points.
+    store.set_text(state::V1_INSTALLED, "ABCDEF").unwrap();
+    store.set_text(state::LAST_RESULT, "Failed").unwrap();
+    assert_eq!(check(&host, &mut store), RunResult::Created);
+    assert_eq!(
+        host.names(),
+        [
+            "V1 2026-12-10 10:00:00",
+            "V1 2026-12-10 09:30:00",
+            "V1 2026-12-10 10:06:00",
+            "Intune - 2026-12-10 10:07",
+            "V1 2026-12-10 10:20:00"
+        ]
+    );
+    assert_eq!(host.logged("Restore points of version 1 on this device: 3."), 1);
+    // Only right after version 1 was there: later, the same name proves nothing.
+    point("V1 2026-12-10 10:30:00", "2026-12-10T10:30:01", 12);
+    assert_eq!(check(host.at("2026-12-10T12:00:00"), &mut store), RunResult::Created);
+    assert!(host.names().contains(&"V1 2026-12-10 10:30:00".to_owned()));
 }
 
 #[test]

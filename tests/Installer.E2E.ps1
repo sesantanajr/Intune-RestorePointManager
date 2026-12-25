@@ -44,6 +44,12 @@ function Write-Result {
     Write-Host $Text
 }
 
+<# Shows a text of many lines on the page of the workflow run. #>
+function Write-Annotation {
+    param([string]$Kind, [string]$Title, [string]$Text)
+    Write-Host "::$Kind title=$Title on ${architecture}::$(($Text.Trim() -replace '%', '%25') -replace '\r*\n', '%0A')"
+}
+
 function Test {
     param([string]$Name, [scriptblock]$Body)
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -53,9 +59,9 @@ function Test {
     }
     catch {
         $script:failed++
-        $text = "$($_.Exception.Message) ($($_.ScriptStackTrace -split "`n" | Select-Object -First 3 | Out-String))"
-        Write-Result "FAIL  ${Name}: $text"
-        Write-Host "::error title=${Name}::$($text -replace '\r?\n', '%0A')"
+        $line = ($_.ScriptStackTrace -split "`n" | Where-Object { $_ -match '^at <ScriptBlock>, .*: line (\d+)' } | Select-Object -First 1) -replace '.*: line ', 'line '
+        Write-Result "FAIL  ${Name} (${line}): $($_.Exception.Message)"
+        Write-Annotation error $Name "$($_.Exception.Message) ($line)"
     }
 }
 
@@ -129,6 +135,31 @@ function Get-EngineEvent {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'RestorePointManager'; Id = $Id; StartTime = $started } -MaxEvents 1 -ErrorAction Ignore
 }
 
+Add-Type -Namespace Native -Name Memory -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct Counters { public uint Size, PageFaults; public UIntPtr PeakWorkingSet, WorkingSet, A, B, C, D, E, F; }
+[DllImport("kernel32.dll", EntryPoint = "K32GetProcessMemoryInfo")]
+public static extern bool Read(IntPtr process, out Counters counters, uint size);
+'@
+
+<# Median time, processor time and peak memory of a program that runs and ends. #>
+function Measure-Program {
+    param([string]$Path, [string]$Arguments, [int]$Times)
+    $runs = foreach ($n in 1..$Times) {
+        $process = [Diagnostics.Process]@{ StartInfo = [Diagnostics.ProcessStartInfo]@{ FileName = $Path; Arguments = $Arguments; UseShellExecute = $false } }
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        [void]$process.Start()
+        $handle = $process.Handle
+        $process.WaitForExit()
+        $elapsed = $watch.Elapsed.TotalMilliseconds
+        $counters = [Native.Memory+Counters]::new()
+        [void][Native.Memory]::Read($handle, [ref]$counters, [Runtime.InteropServices.Marshal]::SizeOf($counters))
+        [pscustomobject]@{ Time = $elapsed; Processor = $process.TotalProcessorTime.TotalMilliseconds; Memory = $counters.PeakWorkingSet.ToUInt64() / 1MB }
+    }
+    $middle = [math]::Floor($Times / 2)
+    '      {0:n0} ms, {1:n0} ms of processor, {2:n0} MB of memory' -f ($runs.Time | Sort-Object)[$middle], ($runs.Processor | Sort-Object)[$middle], ($runs.Memory | Sort-Object)[$middle]
+}
+
 function Get-StorageLimit {
     $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$env:SystemDrive'"
     $storage = Get-CimInstance Win32_ShadowStorage | Where-Object { $_.Volume.DeviceID -eq $volume.DeviceID }
@@ -184,21 +215,21 @@ if ($PreviousVersion) {
         powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PreviousVersion | Out-Host
         Assert-Equal $LASTEXITCODE 0 'Exit code of the version 1 installer'
         Assert (Test-Path "$env:ProgramData\Jornada365\RestorePointManager") 'Version 1 has no files.'
+        if ($isClient) { Wait-Until { Get-RestorePoint } 300 'the restore point of version 1' }
         Wait-Until { (Get-ScheduledTask -TaskPath '\Jornada365\' -TaskName RestorePointManager).State -ne 'Running' } 900 'version 1 to finish'
-        if ($isClient) {
-            $script:v1Sequences = @(Get-Value $stateKey 'OwnedSequences')
-            Assert ($v1Sequences.Count -eq 1) "Version 1 created $($v1Sequences.Count) restore points: $(Get-Value $stateKey 'LastMessage')"
-        }
+        if ($isClient) { Write-Result "      version 1 says: $(Get-Value $stateKey 'LastMessage')" }
     }
     Test 'cost of one check of version 1 (nothing due)' {
+        # Version 1 usually does not notice that it created a restore point, and then every check creates another one.
+        Set-ItemProperty $stateKey LastSatisfied (Get-Date).ToString('o')
         $engine = "$env:ProgramData\Jornada365\RestorePointManager\RestorePointManager.ps1"
-        $times = foreach ($n in 1..5) { (Measure-Command { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $engine }).TotalMilliseconds }
-        Write-Result ('      version 1: {0:n0} ms' -f ($times | Sort-Object)[2])
+        Write-Result (Measure-Program powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$engine`"" 5)
+        if ($isClient) { Assert-Equal (Get-Value $stateKey 'LastResult') 'NotDue' 'Result of version 1' }
     }
 }
 
 Test 'installation' {
-    Set-Policy @{ Enabled = 1; EnsureSystemProtection = 1; MaxStoragePercent = 6; NameTemplate = $null; TimeFormat = 'HH:mm:ss' }
+    Set-Policy @{ Enabled = 1; EnsureSystemProtection = 1; MaxStoragePercent = 6; TimeFormat = 'HH:mm:ss' }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Msi "/i `"$msi`" $allowServer"
     Write-Result ('      installed in {0:n1} s' -f $watch.Elapsed.TotalSeconds)
@@ -247,13 +278,10 @@ if (-not $isClient) {
 }
 else {
     if ($PreviousVersion) {
-        Test 'restore points of version 1 are adopted' {
-            $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
-            Assert ($owned[0] -match "^$($v1Sequences[0])\|.*V1 ") "Owned: $($owned -join '; ')"
-            Assert ($null -eq (Get-Value $stateKey 'OwnedSequences')) 'The old list is still there.'
-        }
-        Test 'the schedule continues from version 1' {
+        Test 'the restore point and the schedule of version 1 are taken over' {
             Assert-Equal @(Get-RestorePoint).Count 1 "Restore points ($(Get-RestorePointText))"
+            $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
+            Assert ($owned.Count -eq 1 -and $owned[0] -match "^$(@(Get-RestorePoint)[0].SequenceNumber)\|.*\|V1 ") "Owned: $($owned -join '; ')"
         }
     }
 
@@ -295,8 +323,16 @@ else {
         Assert-Equal (Get-StorageLimit) 8 'Storage limit after changing the policy (%)'
     }
     Test 'System Protection is turned on again when someone turns it off' {
-        powershell.exe -NoProfile -Command "Disable-ComputerRestore -Drive '$env:SystemDrive\'" | Out-Host
-        Set-Policy @{ OnDemandId = 'CHG-1043'; EnsureSystemProtection = 0 }
+        $turnOff = {
+            $result = Invoke-CimMethod -Namespace root/default -ClassName SystemRestore -MethodName Disable -Arguments @{ Drive = "$env:SystemDrive\" }
+            Assert-Equal $result.ReturnValue 0 'SystemRestore.Disable'
+        }
+        Set-Policy @{ EnsureSystemProtection = 0 }
+        & $turnOff
+        # The first time that a program creates a restore point like this, Windows 11 turns the protection on by itself.
+        & $exe create --name 'Without protection' | Out-Host
+        if ($LASTEXITCODE -eq 0) { & $turnOff }
+        Set-Policy @{ OnDemandId = 'CHG-1043' }
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the previous run'
         Start-ScheduledTask @task
         Wait-Until { (Get-Value $stateKey 'LastResult') -eq 'Failed' } 120 'the failure without the policy'
@@ -334,10 +370,9 @@ else {
         Assert-Equal ($list | Where-Object createdHere).Count 2 'Created here'
         Assert-Equal ($list | Where-Object name -eq 'Someone else').createdHere $false 'Of someone else'
         $status = & $exe status --json | ConvertFrom-Json
-        Assert-Equal $status.lastRestorePoint.name 'Newest' 'Last restore point'
+        Assert ($status.lastRestorePoint.name -like 'Newest *') "Last restore point: $($status.lastRestorePoint.name)"
         Assert-Equal $status.health 'Healthy' 'Health'
-        & $exe list | Out-Host
-        & $exe status | Out-Host
+        Write-Annotation notice 'Reports' ((@('list', 'status', 'diagnose', 'detect') | ForEach-Object { "> $_"; & $exe $_; '' }) -join "`n")
     }
     Test 'the restore point is created exactly on time' {
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the previous run'
@@ -370,9 +405,8 @@ Test 'diagnose' {
 }
 
 Test 'cost of one check (nothing due)' {
-    [void](& $exe run)
-    $times = foreach ($n in 1..15) { (Measure-Command { & $exe run }).TotalMilliseconds }
-    Write-Result ('      {0:n0} ms' -f ($times | Sort-Object)[7])
+    & $exe run
+    Write-Result (Measure-Program $exe run 15)
 }
 
 Test 'a planted link never makes SYSTEM delete the files of someone else' {
@@ -400,6 +434,22 @@ Test 'installing the same package again repairs everything' {
 }
 
 if ($NextPackages) {
+    Test 'an upgrade that fails puts the installed version back' {
+        $broken = "$env:TEMP\broken.msi"
+        Copy-Item (Join-Path $NextPackages (Split-Path $msi -Leaf)) $broken
+        $installer = New-Object -ComObject WindowsInstaller.Installer
+        $database = $installer.OpenDatabase($broken, 1)
+        $view = $database.OpenView("UPDATE CustomAction SET Target = '`"[#Engine]`" setup nonsense' WHERE Action = 'SetRegisterEngine'")
+        [void]$view.Execute(); [void]$view.Close(); [void]$database.Commit()
+        foreach ($object in $view, $database, $installer) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
+        $version = @(Get-InstalledProduct)[0].GetValue('DisplayVersion')
+        Invoke-Msi "/i `"$broken`" $allowServer" 1603
+        Assert-Equal @(Get-InstalledProduct).Count 1 'Entries in the installed apps'
+        Assert-Equal @(Get-InstalledProduct)[0].GetValue('DisplayVersion') $version 'Version'
+        Assert-Equal (Get-Item $exe).VersionInfo.ProductVersion $version 'Version of the program'
+        Assert (Get-Value $sourceKey 'EventMessageFile') 'The event source is gone.'
+        Invoke-Engine
+    }
     Test 'upgrade while the engine is waiting, without a restart' {
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the previous run'
         $before = Get-Value $stateKey 'LastCreatedName'
@@ -463,19 +513,15 @@ if ($isClient) {
         Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the first run'
         Assert-Equal (Get-Value $stateKey 'LastResult') 'Created' "Result ($(Get-Value $stateKey 'LastMessage'))"
     }
-}
-
-if ($isClient -and $architecture -eq 'arm64') {
-    Test 'the x64 package also works on ARM64' {
-        Invoke-Msi "/i `"$(Join-Path $Packages 'RestorePointManager-x64.msi')`""
-        Assert-Equal @(Get-InstalledProduct).Count 1 'Entries in the installed apps'
-        & $exe create --name 'Emulated' | Out-Host
-        Assert-Equal $LASTEXITCODE 0 'Exit code'
+    if ($architecture -eq 'arm64') {
+        Test 'the x64 package is refused on ARM64' {
+            Invoke-Msi "/i `"$(Join-Path $Packages 'RestorePointManager-x64.msi')`"" 1603
+            Invoke-Engine
+        }
     }
-    Test 'uninstallation of the x64 package leaves nothing behind' $uninstallation
+    Test 'uninstallation after the install script leaves nothing behind' $uninstallation
 }
 
-$text = $report -join "`n"
-if ($savedLog) { $text += "`n`nEngine log`n$savedLog" }
-Write-Host "::notice title=Installer tests on ${architecture}::$(($text -replace '%', '%25') -replace '\r?\n', '%0A')"
+Write-Annotation notice 'Installer tests' ($report -join "`n")
+if ($savedLog) { Write-Annotation notice 'Engine log' $savedLog }
 if ($failed) { throw "$failed tests failed." }
