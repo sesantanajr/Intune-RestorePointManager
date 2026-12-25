@@ -518,6 +518,17 @@ if ($isClient) {
             Invoke-Msi "/i `"$(Join-Path $Packages 'RestorePointManager-x64.msi')`"" 1603
             Invoke-Engine
         }
+        # GitHub has no x64 device with Windows 11, but Windows on ARM runs x64 programs.
+        Test 'the x64 program creates and lists restore points too' {
+            $files = "$env:SystemDrive\x64"
+            Invoke-Msi "/a `"$(Join-Path $Packages 'RestorePointManager-x64.msi')`" TARGETDIR=`"$files`""
+            $program = (Get-ChildItem $files -Recurse -Filter RestorePointManager.exe).FullName
+            & $program create --name 'From x64' | Out-Host
+            Assert-Equal $LASTEXITCODE 0 'Exit code'
+            Assert ((Get-RestorePointText) -match 'From x64 \d{4}-') "Restore points: $(Get-RestorePointText)"
+            $mine = & $program list --json | ConvertFrom-Json | Where-Object name -Like 'From x64 *'
+            Assert $mine.createdHere 'The program does not recognize its restore point.'
+        }
     }
     Test 'uninstallation after the install script leaves nothing behind' $uninstallation
 }
