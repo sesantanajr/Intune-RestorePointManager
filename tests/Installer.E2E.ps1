@@ -165,7 +165,7 @@ function Measure-Program {
 function Get-StorageLimit {
     $volume = Get-CimInstance Win32_Volume -Filter "DriveLetter='$env:SystemDrive'"
     $storage = Get-CimInstance Win32_ShadowStorage | Where-Object { $_.Volume.DeviceID -eq $volume.DeviceID }
-    if ($storage) { [math]::Min(100, [math]::Round($storage.MaxSpace * 100 / $volume.Capacity)) }
+    if ($storage) { [math]::Min(100.0, [math]::Round($storage.MaxSpace * 100 / $volume.Capacity)) }
 }
 
 $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
