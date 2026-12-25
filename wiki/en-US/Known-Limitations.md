@@ -13,7 +13,7 @@ For every change, [GitHub Actions](https://github.com/sesantanajr/Intune-Restore
 | Replacing version 1.0 | Yes, with its schedule and its restore points | Yes |
 | Permissions, and links planted in `ProgramData` | Yes | Yes |
 | Creating and listing restore points | Yes, with the ARM64 program and with the x64 program | Windows Server has none |
-| Exact time, on demand, 24-hour limit, interrupted creation | Yes | |
+| Exact time, on demand, 24-hour limit, interrupted creation, waiting for free space | Yes | |
 | After someone goes back to a restore point | Yes: with the registry taken from inside a real restore point, and with a real System Restore up to the restart that it asks for | |
 | Turning on System Protection, limit of disk usage, maximum number | Yes | |
 
@@ -37,6 +37,7 @@ If the Intune admin center does not accept the `.intunewin` file, make your own 
 - **The device is not woken up.** A restore point that was due while the device was asleep or off is created when it comes back.
 - **Times are local.** 12:00 is the noon of each device.
 - **Some restore points can be left behind.** After the device is turned off during a creation, or after someone goes back to a restore point, the engine finds its restore points again [by their names](Architecture#which-restore-points-are-its-own). The ones that it does not recognize stay until Windows deletes them.
+- **A return from the recovery environment can go unnoticed.** In the hours after someone goes back to a restore point, the engine deletes nothing, because [the policy goes back too](Architecture#which-restore-points-are-its-own). From the recovery environment, Windows may leave no sign that it went back. Then old and lower limits can delete restore points before Intune sends the current ones.
 - **Not proof against administrators.** Whoever administers the device can stop it or delete restore points.
 - **Not signed.** See [what this means](Security-Model#the-program-is-not-signed).
 - **One language per tenant.** Intune keeps one ADML for each ADMX. The program, its log and its events are in English.

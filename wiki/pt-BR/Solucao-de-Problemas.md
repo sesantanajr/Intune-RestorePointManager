@@ -20,7 +20,7 @@ Ele confere o Windows, a política, a tarefa agendada, os serviços, a Proteçã
 | `Failed`, com um erro de `SRSetRestorePointW` | O disco está cheio, o espaço dos pontos é pequeno demais, ou um serviço de Cópias de Sombra de Volume está com problema | Libere espaço, aumente o *Uso máximo do disco* e procure erros das origens `VSS` e `volsnap` nos logs de eventos |
 | `DisabledByWindowsPolicy` | Outro perfil ou GPO habilita *Desativar a Restauração do Sistema* | Deixe como *Não configurado*: **Modelos Administrativos** > **Sistema** > **Restauração do Sistema** |
 | `WaitingForACPower` | O dispositivo está na bateria | Ligue na tomada, ou mude as [condições](Referencia-das-Politicas#condições-para-criar-pontos-de-restauração) |
-| `WaitingForDiskSpace` | A unidade tem menos do que o [espaço livre mínimo](Referencia-das-Politicas#espaço-livre-mínimo-na-unidade-do-windows) | Libere espaço, ou diminua o mínimo |
+| `WaitingForDiskSpace` | A unidade tem menos do que o [espaço livre mínimo](Referencia-das-Politicas#espaço-livre-mínimo-na-unidade-do-windows) | Libere espaço, ou diminua o mínimo. Diminuir a quantidade ou o uso de disco máximos dos pontos também libera espaço, na próxima verificação |
 | `SkippedRecentRestorePoint` | Há um ponto dos últimos minutos que você configurou | Nada: o dispositivo já tem um |
 
 Depois de uma falha, o motor espera antes de tentar de novo: 15 minutos, depois 30, até chegar a 6 horas. Para tentar na hora, execute `RestorePointManager.exe create`.

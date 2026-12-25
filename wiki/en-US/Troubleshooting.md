@@ -20,7 +20,7 @@ It checks Windows, the policy, the scheduled task, the services, System Protecti
 | `Failed`, with an error of `SRSetRestorePointW` | The disk is full, the restore point storage is too small, or a Volume Shadow Copy service has a problem | Free some space, raise *Maximum disk usage*, and look for errors of the sources `VSS` and `volsnap` in the event logs |
 | `DisabledByWindowsPolicy` | Another profile or GPO enables *Turn off System Restore* | Set it to *Not configured*: **Administrative Templates** > **System** > **System Restore** |
 | `WaitingForACPower` | The device is on battery | Plug it in, or change the [conditions](Policy-Reference#conditions-for-creating-restore-points) |
-| `WaitingForDiskSpace` | The drive has less than the [minimum free space](Policy-Reference#minimum-free-space-on-the-windows-drive) | Free some space, or lower the minimum |
+| `WaitingForDiskSpace` | The drive has less than the [minimum free space](Policy-Reference#minimum-free-space-on-the-windows-drive) | Free some space, or lower the minimum. A lower maximum number or disk usage of the restore points also frees space, at the next check |
 | `SkippedRecentRestorePoint` | There is a restore point from the last minutes that you configured | Nothing: the device already has one |
 
 After a failure the engine waits before it tries again: 15 minutes, then 30, up to 6 hours. To try at once, run `RestorePointManager.exe create`.

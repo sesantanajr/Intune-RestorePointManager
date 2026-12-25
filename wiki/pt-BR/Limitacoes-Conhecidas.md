@@ -13,7 +13,7 @@ A cada mudança, o [GitHub Actions](https://github.com/sesantanajr/Intune-Restor
 | Substituir a versão 1.0 | Sim, com o agendamento e os pontos dela | Sim |
 | Permissões e links plantados no `ProgramData` | Sim | Sim |
 | Criar e listar pontos de restauração | Sim, com o programa ARM64 e com o programa x64 | O Windows Server não tem |
-| Horário exato, sob demanda, limite de 24 horas, criação interrompida | Sim | |
+| Horário exato, sob demanda, limite de 24 horas, criação interrompida, espera por espaço livre | Sim | |
 | Depois que alguém volta para um ponto | Sim: com o registro tirado de dentro de um ponto real, e com uma Restauração do Sistema real até o reinício que ela pede | |
 | Ligar a Proteção do Sistema, limite de uso do disco, quantidade máxima | Sim | |
 
@@ -37,6 +37,7 @@ Se o centro de administração do Intune não aceitar o arquivo `.intunewin`, ge
 - **O dispositivo não é acordado.** Um ponto previsto para quando o dispositivo estava em suspensão ou desligado é criado quando ele volta.
 - **Os horários são locais.** 12:00 é o meio-dia de cada dispositivo.
 - **Alguns pontos podem ficar para trás.** Depois que o dispositivo é desligado durante uma criação, ou que alguém volta para um ponto, o motor encontra de novo os próprios pontos [pelo nome](Arquitetura#quais-pontos-são-dele). Os que ele não reconhece ficam até o Windows apagá-los.
+- **Uma volta pelo ambiente de recuperação pode passar despercebida.** Nas horas depois que alguém volta para um ponto, o motor não apaga nada, porque [a política também volta no tempo](Arquitetura#quais-pontos-são-dele). Pelo ambiente de recuperação, o Windows pode não deixar nenhum sinal de que voltou. Nesse caso, limites antigos e menores podem apagar pontos antes que o Intune envie os atuais.
 - **Não resiste a administradores.** Quem administra o dispositivo pode parar o motor ou apagar pontos.
 - **Não é assinado.** Veja [o que isso significa](Modelo-de-Seguranca#o-programa-não-é-assinado).
 - **Um idioma por tenant.** O Intune guarda um ADML para cada ADMX. O programa, o log e os eventos são em inglês.

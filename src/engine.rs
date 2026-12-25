@@ -245,7 +245,7 @@ impl<'a> Engine<'a> {
 
         let values = self.host.policy()?;
         let policy = Policy::read(&values);
-        let policy_changed = self.note_policy_change(&values, &policy)?;
+        self.note_policy_change(&values, &policy)?;
 
         let manual = matches!(request, Request::Create { .. });
         if !policy.enabled && !manual {
@@ -272,19 +272,19 @@ impl<'a> Engine<'a> {
         match request {
             Request::Check => {
                 self.count_check()?;
-                self.check(&policy, policy_changed)
+                self.check(&policy)
             }
             Request::Create { name } => self.create(&policy, &Reason::Manual, name.as_deref()),
         }
     }
 
     /// Creates a restore point if one is due and nothing stands in the way.
-    fn check(&mut self, policy: &Policy, policy_changed: bool) -> Result<Outcome, Failure> {
+    fn check(&mut self, policy: &Policy) -> Result<Outcome, Failure> {
         let situation = self.situation(policy);
         let now = situation.now;
         let on_demand = self.on_demand(policy)?.map(Reason::OnDemand);
         let Some(reason) = on_demand.or_else(|| schedule::due(policy, &situation)) else {
-            return self.not_due(policy, &situation, policy_changed);
+            return self.not_due(policy, &situation);
         };
 
         let session_start = self.host.session_start();
@@ -295,25 +295,39 @@ impl<'a> Engine<'a> {
             self.debug(&format!("Restore point due ({reason}), but Windows has just started; waiting."));
             return Ok(Outcome::WaitUntil(ready));
         }
-        let failures = self.store.number(state::CONSECUTIVE_FAILURES).unwrap_or(0);
-        let last_failure = state::time(self.store, state::LAST_FAILURE, self.host.zone());
-        if let Some(next) = backoff::blocked_until(failures, last_failure, session_start, now) {
-            self.debug(&format!("Restore point due ({reason}); next attempt after {}.", self.local(next)));
-            let message = self.store.text(state::LAST_MESSAGE).unwrap_or_default();
-            return Ok(Outcome::Finished { result: RunResult::Failed, message });
-        }
-        let on_demand = matches!(reason, Reason::OnDemand(_));
-        if policy.skip_on_battery && !on_demand && self.host.on_battery() {
-            return self.condition(
-                RunResult::WaitingForACPower,
-                "A restore point is due; waiting for the device to be plugged in.",
-                None,
-            );
-        }
-        if let Some(message) = self.lacks_space(policy) {
-            return self.condition(RunResult::WaitingForDiskSpace, &message, Some(Event::WaitingForDiskSpace));
+        if let Some((result, message, event)) = self.obstacle(policy, &reason, session_start) {
+            // It can last for weeks, and the limits apply meanwhile. The clean-up can also free the space that is missing,
+            // or find the restore point that is due.
+            if self.clean_up_is_due() && self.clean_up(policy) {
+                return self.check(policy);
+            }
+            if result == RunResult::Failed {
+                return Ok(Outcome::Finished { result, message }); // Reported when it failed.
+            }
+            return self.condition(result, &message, event);
         }
         self.create(policy, &reason, None)
+    }
+
+    /// Why a restore point that is due has to wait.
+    fn obstacle(
+        &self,
+        policy: &Policy,
+        reason: &Reason,
+        session_start: Option<Utc>,
+    ) -> Option<(RunResult, String, Option<Event>)> {
+        let failures = self.store.number(state::CONSECUTIVE_FAILURES).unwrap_or(0);
+        let last_failure = state::time(self.store, state::LAST_FAILURE, self.host.zone());
+        if let Some(next) = backoff::blocked_until(failures, last_failure, session_start, self.host.now()) {
+            self.debug(&format!("Restore point due ({reason}); next attempt after {}.", self.local(next)));
+            return Some((RunResult::Failed, self.store.text(state::LAST_MESSAGE).unwrap_or_default(), None));
+        }
+        if policy.skip_on_battery && !matches!(reason, Reason::OnDemand(_)) && self.host.on_battery() {
+            let message = "A restore point is due; waiting for the device to be plugged in.";
+            return Some((RunResult::WaitingForACPower, message.to_owned(), None));
+        }
+        let message = self.lacks_space(policy)?;
+        Some((RunResult::WaitingForDiskSpace, message, Some(Event::WaitingForDiskSpace)))
     }
 
     /// The on-demand restore point that does not exist yet.
@@ -407,11 +421,11 @@ impl<'a> Engine<'a> {
     }
 
     /// Invalid values are logged once per change of the policy, not in every run. A change also ends the wait after
-    /// failures, because it may be the fix.
-    fn note_policy_change(&mut self, values: &Values, policy: &Policy) -> Result<bool, Failure> {
+    /// failures, because it may be the fix, and new limits apply at once.
+    fn note_policy_change(&mut self, values: &Values, policy: &Policy) -> Result<(), Failure> {
         let fingerprint = values.fingerprint();
         if self.store.text(state::POLICY_FINGERPRINT).as_deref() == Some(fingerprint.as_str()) {
-            return Ok(false);
+            return Ok(());
         }
         for warning in &policy.warnings {
             self.warn(warning);
@@ -423,8 +437,8 @@ impl<'a> Engine<'a> {
         };
         self.host.log(Level::Info, &summary);
         self.clear_failures()?;
-        self.store.set_text(state::POLICY_FINGERPRINT, &fingerprint)?;
-        Ok(true)
+        self.store.remove(state::LAST_MAINTENANCE)?;
+        self.store.set_text(state::POLICY_FINGERPRINT, &fingerprint)
     }
 
     // ---- Conditions ----
@@ -483,7 +497,7 @@ impl<'a> Engine<'a> {
         };
         if self.catch_up(policy, &before)? && *reason != Reason::Manual {
             // One of the restore points that were missing may be the one that is due.
-            return self.check(policy, false);
+            return self.check(policy);
         }
         // Before the creation, because Windows may have no room for it without a higher limit.
         self.apply_storage_limit(policy);
@@ -648,11 +662,21 @@ impl<'a> Engine<'a> {
 
     // ---- Limits ----
 
+    /// Every 6 hours, after a change of the policy, and when the limits apply again after a while. It stays due until one
+    /// works.
+    fn clean_up_is_due(&self) -> bool {
+        let last = state::time(self.store, state::LAST_MAINTENANCE, self.host.zone());
+        last.is_none_or(|last| !(0..MAINTENANCE_MINUTES).contains(&self.host.now().minutes_since(last)))
+    }
+
     /// Applies the limits of the policy: number, age and disk space. A problem here never changes the result of the run.
-    fn clean_up(&mut self, policy: &Policy) {
-        if let Err(failure) = self.try_clean_up(policy) {
+    /// Says whether it worked.
+    fn clean_up(&mut self, policy: &Policy) -> bool {
+        let done = self.try_clean_up(policy);
+        if let Err(failure) = &done {
             self.warn(&format!("Old restore points were not checked: {failure}"));
         }
+        done.is_ok()
     }
 
     fn try_clean_up(&mut self, policy: &Policy) -> Result<(), Failure> {
@@ -754,7 +778,7 @@ impl<'a> Engine<'a> {
         match self.store.number(state::KEEP_ALL_CHECKS) {
             None => Ok(()),
             Some(0 | 1) => {
-                // The limits apply again in this check, and not only when the next clean-up is due.
+                // The limits apply again in this check.
                 self.store.remove(state::LAST_MAINTENANCE)?;
                 self.store.remove(state::KEEP_ALL_CHECKS)
             }
@@ -850,18 +874,13 @@ impl<'a> Engine<'a> {
 
     // ---- Results ----
 
-    fn not_due(&mut self, policy: &Policy, at: &Situation<'_>, policy_changed: bool) -> Result<Outcome, Failure> {
+    fn not_due(&mut self, policy: &Policy, at: &Situation<'_>) -> Result<Outcome, Failure> {
         let next = schedule::next_due(policy, at);
         if let Some(next) = next.filter(|next| *next < at.now.add_minutes(LONGEST_WAIT_MINUTES)) {
             self.debug(&format!("Next restore point at {}; waiting.", self.local(next)));
             return Ok(Outcome::WaitUntil(next));
         }
-        let last = state::time(self.store, state::LAST_MAINTENANCE, at.zone);
-        let maintenance_is_due = last.is_none_or(|last| {
-            let elapsed = at.now.minutes_since(last);
-            !(0..MAINTENANCE_MINUTES).contains(&elapsed)
-        });
-        if policy_changed || maintenance_is_due {
+        if self.clean_up_is_due() {
             self.clean_up(policy);
         }
         // Again, because the clean-up may have found restore points.

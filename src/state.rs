@@ -28,6 +28,7 @@ pub const LAST_ON_DEMAND_ID: &str = "LastOnDemandId";
 pub const LAST_ATTEMPT: &str = "LastAttempt";
 pub const CONSECUTIVE_FAILURES: &str = "ConsecutiveFailures";
 pub const LAST_FAILURE: &str = "LastFailure";
+/// When the limits were last applied. Removed when they have to be applied at once.
 pub const LAST_MAINTENANCE: &str = "LastMaintenance";
 /// How many more checks delete nothing. Written after someone went back to a restore point.
 pub const KEEP_ALL_CHECKS: &str = "KeepAllChecks";

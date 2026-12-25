@@ -331,6 +331,16 @@ else {
         Invoke-Engine
         Assert-Equal (Get-StorageLimit) 8 'Storage limit after changing the policy (%)'
     }
+    Test 'without enough free space a restore point waits, and the limits still apply' {
+        Set-Policy @{ MinFreeSpaceGB = 500; OnDemandId = 'CHG-9999'; MaxStoragePercent = 9 }
+        Invoke-Engine
+        Assert-Equal (Get-Value $stateKey 'LastResult') 'WaitingForDiskSpace' "Result ($(Get-Value $stateKey 'LastMessage'))"
+        Assert (Get-EngineEvent 1006) 'No event 1006.'
+        Assert-Equal (Get-StorageLimit) 9 'Storage limit (%)'
+        Set-Policy @{ MinFreeSpaceGB = $null; OnDemandId = 'CHG-1042' }
+        Invoke-Engine
+        Assert-Equal (Get-Value $stateKey 'LastResult') 'NotDue' 'Result without the minimum'
+    }
     Test 'System Protection is turned on again when someone turns it off' {
         $turnOff = {
             $result = Invoke-CimMethod -Namespace root/default -ClassName SystemRestore -MethodName Disable -Arguments @{ Drive = "$env:SystemDrive\" }

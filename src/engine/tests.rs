@@ -15,6 +15,8 @@ struct Fake {
     disabled_by_policy: Cell<bool>,
     battery: Cell<bool>,
     free: Cell<u64>,
+    /// What each restore point takes from the free space.
+    space_per_point: Cell<u64>,
     points: RefCell<Vec<RestorePoint>>,
     next_sequence: Cell<u32>,
     protection: Cell<bool>,
@@ -74,6 +76,7 @@ impl Fake {
             disabled_by_policy: Cell::new(false),
             battery: Cell::new(false),
             free: Cell::new(100 * GIGABYTE),
+            space_per_point: Cell::new(0),
             points: RefCell::default(),
             next_sequence: Cell::new(100),
             protection: Cell::new(true),
@@ -173,7 +176,7 @@ impl Host for Fake {
         self.battery.get()
     }
     fn free_space(&self) -> Result<u64, Failure> {
-        Ok(self.free.get())
+        Ok(self.free.get() - self.points.borrow().len() as u64 * self.space_per_point.get())
     }
     fn restore_points(&self) -> Result<Vec<RestorePoint>, Failure> {
         let errors = self.enumeration_errors.get();
@@ -384,9 +387,10 @@ fn daily(host: &Fake, store: &mut Map, days: std::ops::RangeInclusive<u32>) -> V
 }
 
 /// Someone goes back to the restore point that has this registry inside. Windows creates one more before that, keeps all
-/// the others, and starts again.
+/// the others, removes the limit of their storage, and starts again.
 fn go_back(host: &Fake, inside: &Map) -> Map {
     host.point("Restore Operation", host.now.get(), retention::SYSTEM_RESTORE);
+    host.storage.set(host.storage.get().map(|storage| Storage { limit: u64::MAX, ..storage }));
     host.frequency.set(inside.text(state::SAVED_FREQUENCY).map(|_| 0));
     host.now.set(host.now.get().add_minutes(20));
     host.session_start.set(Some(host.now.get().add_minutes(-10)));
@@ -511,6 +515,74 @@ fn waits_for_disk_space() {
     assert_eq!(host.event_ids(), [Event::WaitingForDiskSpace]);
     host.free.set(10 * GIGABYTE);
     assert_eq!(check(host.at("2026-12-12T12:30:00"), &mut store), RunResult::Created);
+}
+
+/// That can take weeks.
+#[test]
+fn the_limits_also_apply_while_a_restore_point_waits() {
+    for obstacle in ["battery", "little space", "failures"] {
+        let host = Fake::new("2026-12-01T12:00:00").with(&[
+            ("EnsureSystemProtection", 1),
+            ("MaxStoragePercent", 10),
+            ("SkipOnBattery", 1),
+            ("MinFreeSpaceGB", 10),
+        ]);
+        let mut store = Map::default();
+        daily(&host, &mut store, 1..=4);
+        match obstacle {
+            "battery" => host.battery.set(true),
+            "little space" => host.free.set(GIGABYTE),
+            _ => *host.creation_error.borrow_mut() = Some("VSS error".into()),
+        }
+        let result = check(host.at("2026-12-05T12:00:00"), &mut store);
+        host.set(&[("MaxRestorePoints", 2), ("MaxStoragePercent", 5)]);
+        checks(&host, &mut store, 3);
+        assert_eq!((host.names().len(), host.storage_limit()), (2, 5), "{obstacle}");
+        // They are also corrected later.
+        host.limit_storage(50).unwrap();
+        checks(&host, &mut store, 30);
+        assert_eq!(host.storage_limit(), 5, "{obstacle}");
+        assert_eq!(check(&host, &mut store), result, "{obstacle}");
+        assert_ne!(result, RunResult::Created);
+    }
+}
+
+#[test]
+fn the_limits_can_free_the_space_that_is_missing() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MinFreeSpaceGB", 10)]);
+    let mut store = Map::default();
+    host.free.set(13 * GIGABYTE);
+    host.space_per_point.set(GIGABYTE);
+    daily(&host, &mut store, 1..=4);
+    assert_eq!(check(host.at("2026-12-05T12:00:00"), &mut store), RunResult::WaitingForDiskSpace);
+    host.set(&[("MaxRestorePoints", 2)]);
+    assert_eq!(check(host.at("2026-12-05T12:15:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names(), ["Intune - 2026-12-04 12:00", "Intune - 2026-12-05 12:15"]);
+}
+
+#[test]
+fn new_limits_are_tried_again_until_they_apply() {
+    let host = Fake::new("2026-12-01T12:00:00");
+    let mut store = Map::default();
+    daily(&host, &mut store, 1..=4);
+    host.set(&[("MaxRestorePoints", 2)]);
+    host.enumeration_errors.set(1);
+    assert_eq!(check(host.at("2026-12-04T15:00:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names().len(), 4);
+    assert_eq!(check(host.at("2026-12-04T15:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names().len(), 2);
+}
+
+/// The device was turned off before the run could save the restore point, and now it uses the battery.
+#[test]
+fn a_restore_point_that_is_found_is_not_waited_for() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("SkipOnBattery", 1)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    interrupted(host.at("2026-12-02T12:00:00"), &mut store, PowerLoss::BeforeItIsSaved);
+    host.battery.set(true);
+    assert_eq!(check(host.at("2026-12-02T12:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names().len(), 2);
 }
 
 #[test]
@@ -860,7 +932,7 @@ fn the_storage_limit_is_not_lowered_after_going_back() {
         host.storage_is_unknown.set(false);
         checks(&host, &mut store, 39);
         assert!(before.iter().all(|name| host.names().contains(name)), "{hours}, {is_unknown}: {:?}", host.names());
-        assert_eq!(host.storage_limit(), 15);
+        assert_eq!(host.storage_limit(), 100, "as Windows left it");
         // After 10 hours of use it really is the current policy.
         checks(&host, &mut store, 1);
         assert_eq!(host.storage_limit(), 5);
@@ -878,6 +950,7 @@ fn the_storage_limit_is_raised_at_once_after_going_back() {
     assert_eq!(host.storage_limit(), 5);
     host.set(&[("MaxStoragePercent", 15)]);
     let mut store = go_back(host.at("2026-12-02T20:00:00"), &inside[1]);
+    host.limit_storage(5).unwrap();
     check(&host, &mut store);
     assert_eq!(host.storage_limit(), 15);
     assert!(store.number(state::KEEP_ALL_CHECKS).is_some());
@@ -1117,9 +1190,12 @@ fn storage_limit() {
     let first = |text: &str| host.log.borrow().iter().position(|(_, line)| line.contains(text)).unwrap();
     assert!(first("storage limited") < first("Creating restore point"), "there may be no room without it");
 
-    // Someone changed it: corrected by the next maintenance, and never applied twice for nothing.
+    // Someone changed it: corrected 6 hours after the last time, and never applied twice for nothing. Asking Windows
+    // costs more than the rest of a check.
     host.storage.set(Some(Storage { used: 0, limit: 200 * GIGABYTE, volume: 200 * GIGABYTE }));
-    check(host.at("2026-12-12T18:15:00"), &mut store);
+    checks(&host, &mut store, 23);
+    assert_eq!(host.storage_limit(), 100);
+    checks(&host, &mut store, 1);
     assert_eq!(host.storage_limit(), 10);
     check(host.at("2026-12-13T12:00:00"), &mut store);
     assert_eq!(host.logged("storage limited to 10%"), 2);
@@ -1428,6 +1504,7 @@ fn long_simulation() {
         ("RandomDelayMinutes", 90),
         ("EnsureSystemProtection", 1),
         ("MaxStoragePercent", storage),
+        ("MinFreeSpaceGB", 10),
     ]);
     host.set_text("NameTemplate", "Intune {BUILD} {DATE} {TIME}");
     host.room_is_short.set(false);
@@ -1453,6 +1530,9 @@ fn long_simulation() {
         }
         host.now.set(now);
         host.battery.set(random(3) == 0);
+        if random(40) == 0 {
+            host.free.set(if random(5) == 0 { 5 } else { 50 } * GIGABYTE);
+        }
         *host.creation_error.borrow_mut() = (random(8) == 0).then(|| "random failure".to_owned());
         if random(700) == 0 {
             (maximum, storage) = (3 + random(6), 5 + random(6));
@@ -1535,6 +1615,10 @@ fn long_simulation() {
                     };
                     let when = host.zone.to_local(host.now.get());
                     assert_eq!((was_met, is_met(&store)), expected, "{result} at {when}: {message}");
+                    // The limits never wait for more than 6 hours, whatever the restore point waits for.
+                    let last = state::time(&store, state::LAST_MAINTENANCE, &host.zone);
+                    let is_recent = last.is_some_and(|last| host.now.get().minutes_since(last) < MAINTENANCE_MINUTES);
+                    assert!(is_recent || result == RunResult::Failed, "{result} at {when}: {last:?}");
                     break;
                 }
             }
@@ -1555,13 +1639,19 @@ fn long_simulation() {
         }
         // Nor does it leave Windows less room for them.
         assert!(host.storage_limit() >= storage_before.min(storage as u32), "{storage} at {}", host.zone.to_local(now));
-        // After every clean-up the list has all the restore points of ours, and no more than the policy allows.
+        // After every clean-up the list has all the restore points of ours that Windows shows, and no more than the policy
+        // allows.
         let owned = state::owned(&store);
         let last_maintenance = state::time(&store, state::LAST_MAINTENANCE, &host.zone);
-        if last_maintenance.is_some_and(|last| last >= now) && !was_interrupted {
+        let hidden = host.hidden_until.borrow();
+        let is_shown = |point: &RestorePoint, at| hidden.get(&point.sequence).is_none_or(|until| *until <= at);
+        let is_clean = |last| last >= now && after.iter().all(|point| is_shown(point, last));
+        if last_maintenance.is_some_and(is_clean) && !was_interrupted {
             let limit = Policy::read(&host.values.borrow()).max_restore_points as usize;
             let keeps_all = store.number(state::KEEP_ALL_CHECKS).is_some();
             assert!(after.len() <= limit || keeps_all, "{} at {}", after.len(), host.zone.to_local(now));
+            let percent = Policy::read(&host.values.borrow()).max_storage_percent;
+            assert!(host.storage_limit() == percent || keeps_all, "{percent}% at {}", host.zone.to_local(now));
             assert_eq!(after.len(), owned.len());
             assert!(after.iter().all(|point| owned.iter().any(|mine| mine.matches(point))));
         }
@@ -1572,5 +1662,5 @@ fn long_simulation() {
     created.values().for_each(|day| *days.entry(*day).or_default() += 1);
     // Never more than two on the same day (one late from the day before and the one of the day).
     assert!(days.values().all(|count| *count <= 2), "{days:?}");
-    assert!(days.len() > on_days.len() * 7 / 10, "{} of {}", days.len(), on_days.len());
+    assert!(days.len() > on_days.len() * 6 / 10, "{} of {}", days.len(), on_days.len());
 }

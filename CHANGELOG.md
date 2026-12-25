@@ -40,7 +40,7 @@ Em português: [o que é](https://github.com/sesantanajr/Intune-RestorePointMana
 - After a failure the engine waits 15 minutes, then 30, up to 6 hours. Version 1.0 tried again, and logged an error, every 15 minutes.
 - Before it creates or deletes a restore point, the engine looks for its own ones that it lost track of, and recognizes them by their names. It loses track when the device is turned off in the middle of a creation, when Windows is slow, or when someone goes back to a restore point. If the one that is due is already there, it does not create another.
 - After someone goes back to a restore point, the engine deletes nothing during about 10 hours of use, and does not lower the limit of disk usage, because with less space Windows deletes the oldest restore points. The policy in the registry is as old as that restore point until Intune or Group Policy sends the current one.
-- The limit of disk usage is checked every 6 hours and corrected. Version 1.0 applied it once, after a restore point was created.
+- New limits of number, age and disk usage apply at the next check, also while a restore point waits for power or free space, and the disk usage is corrected when something changes it. Version 1.0 only applied its limits after it created a restore point.
 - The program is in `C:\Program Files\Jornada365\RestorePointManager`, the log in `%SystemRoot%\Logs\RestorePointManager`, and the task is called `\Jornada365\Restore Point Manager`.
 - `Install-RestorePointManager.ps1` downloads the MSI of this version, checks its hash and installs it.
 - The Intune import uses `policies/pt-BR` for a portal in Portuguese. The copy in `policies/intune-pt-BR` is gone.
