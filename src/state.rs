@@ -28,6 +28,9 @@ pub const LAST_FAILURE: &str = "LastFailure";
 pub const LAST_MAINTENANCE: &str = "LastMaintenance";
 pub const POLICY_FINGERPRINT: &str = "PolicyFingerprint";
 pub const OWNED_RESTORE_POINTS: &str = "OwnedRestorePoints";
+/// The restore point being created: its name and time, and its on-demand identifier. When a run ends before it finds the
+/// restore point, the value stays, and the next runs look for it until they find it or create another one.
+pub const PENDING_RESTORE_POINT: &str = "PendingRestorePoint";
 /// Original `SystemRestorePointCreationFrequency` while a restore point is being created.
 pub const SAVED_FREQUENCY: &str = "SavedCreationFrequency";
 pub const INSTALLED_VERSION: &str = "InstalledVersion";

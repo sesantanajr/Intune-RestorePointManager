@@ -14,11 +14,12 @@ For every change, [GitHub Actions](https://github.com/sesantanajr/Intune-Restore
 | Permissions, and links planted in `ProgramData` | Yes | Yes |
 | Creating and listing restore points | Yes, with the ARM64 program and with the x64 program | Windows Server has none |
 | Exact time, on demand, 24-hour limit, interrupted creation | Yes | |
+| After someone goes back to a restore point | Yes, with the registry taken from inside a real restore point | |
 | Turning on System Protection, limit of disk usage, maximum number | Yes | |
 
 The schedule, the names, the back-off and the reading of the policies also have unit tests, which do not depend on Windows.
 
-**What the tests do not cover:** Windows 11 on an x64 processor (GitHub has no such device, so the x64 program creates its restore points on the ARM64 one), Windows 10, the upload to a real Intune tenant, and Group Policy. Always start with a pilot group.
+**What the tests do not cover:** Windows 11 on an x64 processor (GitHub has no such device, so the x64 program creates its restore points on the ARM64 one), Windows 10, Fast Startup, a whole system restore with its restart, the upload to a real Intune tenant, and Group Policy. Always start with a pilot group.
 
 If the Intune admin center does not accept the `.intunewin` file, make your own from the MSI with the [Microsoft Win32 Content Prep Tool](https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool), and please [open an issue](https://github.com/sesantanajr/Intune-RestorePointManager/issues). The portal may also warn that the package was made with an older version of the tool. This has no effect.
 

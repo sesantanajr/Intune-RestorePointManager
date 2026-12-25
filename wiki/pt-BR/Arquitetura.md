@@ -39,6 +39,8 @@ Um serviço ficaria na memória o dia inteiro para trabalhar por alguns segundos
 
 Depois de cada criação, o motor anota o número de sequência, o horário e o nome do ponto. Ele só apaga um ponto quando os três são iguais. O número de sequência sozinho não basta, porque o Windows pode recomeçar a contagem.
 
+Ele anota o nome antes de começar. Se o dispositivo for desligado no meio, ou se o Windows demorar para mostrar o ponto, a próxima verificação o encontra em vez de criar outro. O mesmo vale depois que alguém volta para um ponto, o que também faz o registro voltar no tempo: o motor reconhece pelo nome aquele ponto e os mais novos, que o Windows mantém.
+
 Quando substitui a versão 1.0, ele também assume os pontos dela. São os que estão na lista dela e os que têm exatamente o nome que a política dá para o momento em que foram criados.
 
 ## O limite de 24 horas

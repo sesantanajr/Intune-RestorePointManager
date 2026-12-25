@@ -36,6 +36,7 @@ The engine is now a native Windows program written in Rust, with real installers
 - After a start of Windows the engine waits 5 minutes, so that it does not slow down the sign-in.
 - A start with Fast Startup counts as a startup. Version 1.0 only saw restarts.
 - After a failure the engine waits 15 minutes, then 30, up to 6 hours. Version 1.0 tried again, and logged an error, every 15 minutes.
+- The engine writes down each restore point before it creates it. If the device is turned off in the middle, if Windows is slow, or after someone goes back to a restore point, the next check finds it instead of creating another one.
 - The limit of disk usage is checked every 6 hours and corrected. Version 1.0 applied it once, after a restore point was created.
 - The program is in `C:\Program Files\Jornada365\RestorePointManager`, the log in `%SystemRoot%\Logs\RestorePointManager`, and the task is called `\Jornada365\Restore Point Manager`.
 - `Install-RestorePointManager.ps1` downloads the MSI of this version, checks its hash and installs it.

@@ -384,6 +384,36 @@ else {
         Assert ($late -ge 0 -and $late -lt 30) "Due $due, created $created"
         Write-Result ('      {0:n1} s after the scheduled time' -f $late)
     }
+    Test 'after someone goes back to a restore point the engine finds all of its own' {
+        & $exe create --name 'Go back here' | Out-Host
+        Assert-Equal $LASTEXITCODE 0 'Exit code'
+        # System Restore puts back the registry that the restore point has inside. Here only our part of it goes back.
+        $inside = @(Get-CimInstance Win32_ShadowCopy | Sort-Object InstallDate)[-1].DeviceObject + '\Windows\System32\config'
+        $copy = New-Item "$env:TEMP\registry" -ItemType Directory -Force
+        foreach ($file in 'SOFTWARE', 'SOFTWARE.LOG1', 'SOFTWARE.LOG2') { [IO.File]::Copy("$inside\$file", "$copy\$file", $true) }
+        # Windows keeps the newer restore points.
+        & $exe create | Out-Host
+        Assert-Equal $LASTEXITCODE 0 'Exit code'
+        $points = Get-RestorePointText
+        $owned = @(Get-Value $stateKey 'OwnedRestorePoints')
+
+        Wait-Until { (Get-ScheduledTask @task).State -ne 'Running' } 600 'the previous run'
+        Remove-Item $stateKey
+        reg.exe load HKLM\Inside "$copy\SOFTWARE" | Out-Host
+        Assert-Equal $LASTEXITCODE 0 'Exit code of reg load'
+        reg.exe copy HKLM\Inside\Jornada365\RestorePointManager\State ($stateKey -replace ':') /s /f | Out-Host
+        $frequency = reg.exe query 'HKLM\Inside\Microsoft\Windows NT\CurrentVersion\SystemRestore' /v SystemRestorePointCreationFrequency
+        reg.exe unload HKLM\Inside | Out-Host
+        Write-Result "      inside: $(@(Get-Value $stateKey 'PendingRestorePoint') -join '; '), $(@(Get-Value $stateKey 'OwnedRestorePoints').Count) of $($owned.Count), limit $($frequency -match 'REG_DWORD')"
+        Assert ("$frequency" -match 'REG_DWORD\s+0x0') "The 24-hour limit inside the restore point: $frequency"
+        Set-ItemProperty $restoreKey SystemRestorePointCreationFrequency 0 -Type DWord
+
+        Invoke-Engine
+        Assert-Equal (Get-RestorePointText) $points 'Restore points'
+        Assert-Equal (@(Get-Value $stateKey 'OwnedRestorePoints') -join '; ') ($owned -join '; ') 'Our restore points'
+        Assert ($null -eq (Get-Value $restoreKey 'SystemRestorePointCreationFrequency')) 'The 24-hour limit was not restored.'
+        Assert ($null -eq (Get-Value $stateKey 'PendingRestorePoint')) 'It is still looking for the restore point.'
+    }
     Test 'the Windows policy that turns System Restore off is respected' {
         $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore'
         [void](New-Item $key -Force); Set-ItemProperty $key DisableSR 1 -Type DWord

@@ -24,7 +24,7 @@ struct Fake {
     storage: Cell<Option<Storage>>,
     frequency: Cell<Option<u32>>,
     /// The device loses power while the restore point is being created.
-    power_loss: Cell<bool>,
+    power_loss: Cell<Option<PowerLoss>>,
     creation_error: RefCell<Option<String>>,
     /// Windows says that it created a restore point, and did nothing.
     creates_nothing: Cell<bool>,
@@ -37,6 +37,12 @@ struct Fake {
     enumeration_errors_after_creation: Cell<u32>,
     log: RefCell<Vec<(Level, String)>>,
     events: RefCell<Vec<(Event, String)>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PowerLoss {
+    BeforeItExists,
+    BeforeItIsSaved,
 }
 
 fn device(is_client: bool) -> &'static Device {
@@ -71,7 +77,7 @@ impl Fake {
             protection_can_be_turned_on: Cell::new(true),
             storage: Cell::new(Some(Storage { used: 0, limit: 2 * GIGABYTE, volume: 200 * GIGABYTE })),
             frequency: Cell::new(None),
-            power_loss: Cell::new(false),
+            power_loss: Cell::new(None),
             creation_error: RefCell::default(),
             creates_nothing: Cell::new(false),
             appears_after: Cell::new(2),
@@ -202,7 +208,7 @@ impl Host for Fake {
         if let Some(text) = &*self.creation_error.borrow() {
             return Err(Failure::new(text.clone()));
         }
-        assert!(!self.power_loss.get(), "power loss");
+        assert!(self.power_loss.get() != Some(PowerLoss::BeforeItExists), "power loss");
         if !self.protection.get() {
             return Err(Failure { text: "SRSetRestorePointW failed: 1058".into(), protection_off: true });
         }
@@ -225,6 +231,7 @@ impl Host for Fake {
         if self.storage.get().is_none() {
             self.storage.set(Some(Storage { used: 1, limit: 4 * GIGABYTE, volume: 200 * GIGABYTE }));
         }
+        assert!(self.power_loss.get() != Some(PowerLoss::BeforeItIsSaved), "power loss");
         Ok(())
     }
     fn remove_restore_point(&self, sequence: u32) -> Result<(), Failure> {
@@ -300,6 +307,15 @@ fn check(host: &Fake, store: &mut Map) -> RunResult {
         Outcome::Finished { result, .. } => result,
         Outcome::WaitUntil(until) => panic!("waits until {}", host.zone.to_local(until)),
     }
+}
+
+/// A check that ends with a power loss. What is in `store` afterwards is also what the restore point itself has, and what
+/// the registry has again after someone goes back to it with System Restore.
+fn interrupted(host: &Fake, store: &mut Map, moment: PowerLoss) {
+    host.power_loss.set(Some(moment));
+    let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(host, store)));
+    assert!(crash.is_err());
+    host.power_loss.set(None);
 }
 
 fn waits_until(host: &Fake, store: &mut Map) -> String {
@@ -530,15 +546,100 @@ fn an_interrupted_creation_is_repaired_in_the_next_run() {
         let host = Fake::new("2026-12-12T12:00:00");
         let mut store = Map::default();
         host.frequency.set(original);
-        host.power_loss.set(true);
-        let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&host, &mut store)));
-        assert!(crash.is_err());
+        interrupted(&host, &mut store, PowerLoss::BeforeItExists);
         assert_eq!(host.frequency.get(), Some(0), "the trap of version 1");
-        host.power_loss.set(false);
         assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::Created);
         assert_eq!(host.frequency.get(), original);
         assert_eq!(host.logged("An earlier run was interrupted"), 1);
     }
+}
+
+#[test]
+fn a_restore_point_that_an_interrupted_run_did_not_save_is_found_by_the_next_one() {
+    let host = Fake::new("2026-12-11T12:00:00").with(&[("MaxRestorePoints", 1)]);
+    let mut store = Map::default();
+    check(&host, &mut store);
+    interrupted(host.at("2026-12-12T12:00:00"), &mut store, PowerLoss::BeforeItIsSaved);
+    assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names(), ["Intune - 2026-12-12 12:00"], "one restore point, and it counts for the maximum");
+    assert_eq!(state::owned(&store).len(), 1);
+    let text = |name| store.text(name).unwrap_or_default();
+    assert_eq!(text(state::LAST_RESULT), "Created");
+    assert_eq!(text(state::LAST_CREATED_NAME), "Intune - 2026-12-12 12:00");
+    assert_eq!(text(state::LAST_SATISFIED), "2026-12-12T12:00:00.0000000-03:00");
+    assert_eq!(text(state::NEXT_DUE), "2026-12-13T12:00:00.0000000-03:00");
+    assert_eq!(host.event_ids(), [Event::Created, Event::Created, Event::Removed]);
+}
+
+/// Slower than the engine waits. Creating another one in every attempt is the trap of version 1.
+#[test]
+fn a_restore_point_that_windows_shows_only_after_the_run_is_found_by_the_next_one() {
+    let host = Fake::new("2026-12-12T12:00:00");
+    host.appears_after.set(300);
+    let mut store = Map::default();
+    for (time, id) in [("12:00", ""), ("13:00", "CHG-1042")] {
+        host.set_text("OnDemandId", id);
+        assert_eq!(check(host.at(&format!("2026-12-12T{time}:00")), &mut store), RunResult::Failed);
+        host.pause(Duration::from_secs(14 * 60));
+        assert_eq!(check(&host, &mut store), RunResult::NotDue);
+        assert_eq!(store.text(state::LAST_RESULT).as_deref(), Some("Created"));
+        assert_eq!(store.number(state::CONSECUTIVE_FAILURES), None);
+        host.pause(Duration::from_secs(15 * 60));
+        assert_eq!(check(&host, &mut store), RunResult::NotDue);
+    }
+    assert_eq!(host.names(), ["Intune - 2026-12-12 12:00", "Intune - 2026-12-12 13:00 [CHG-1042]"]);
+    assert_eq!(state::owned(&store).len(), 2);
+    assert_eq!(host.event_ids(), [Event::Failed, Event::Created, Event::Failed, Event::Created]);
+}
+
+/// Windows puts back the registry of the moment in which the restore point was created, and keeps all restore points.
+#[test]
+fn going_back_to_a_restore_point_does_not_lose_any() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MaxRestorePoints", 4)]);
+    let mut store = Map::default();
+    for day in 1..=2 {
+        check(host.at(&format!("2026-12-{day:02}T12:00:00")), &mut store);
+    }
+    host.set_text("OnDemandId", "CHG-1042");
+    interrupted(host.at("2026-12-02T15:00:00"), &mut store, PowerLoss::BeforeItIsSaved);
+    let registry_of_that_moment = store.clone();
+    for day in 3..=4 {
+        check(host.at(&format!("2026-12-{day:02}T12:00:00")), &mut store);
+    }
+    host.foreign("Restore operation", "2026-12-04T13:00:00");
+    let expected = [
+        "Intune - 2026-12-02 12:00",
+        "Intune - 2026-12-02 15:00 [CHG-1042]",
+        "Intune - 2026-12-03 12:00",
+        "Intune - 2026-12-04 12:00",
+        "Restore operation",
+    ];
+    assert_eq!(host.names(), expected);
+
+    let mut store = registry_of_that_moment;
+    host.frequency.set(Some(0));
+    assert_eq!(check(host.at("2026-12-04T13:20:00"), &mut store), RunResult::NotDue);
+    assert_eq!(host.names(), expected, "nothing new, and nothing lost");
+    assert_eq!(host.frequency.get(), None);
+    assert_eq!(state::owned(&store).len(), 4);
+    assert_eq!(store.text(state::LAST_CREATED_NAME).as_deref(), Some("Intune - 2026-12-04 12:00"));
+    assert_eq!(check(host.at("2026-12-05T12:00:00"), &mut store), RunResult::Created);
+    assert_eq!(host.names()[0], "Intune - 2026-12-02 15:00 [CHG-1042]");
+    assert_eq!(host.names().len(), 5);
+}
+
+#[test]
+fn an_interrupted_creation_that_left_nothing_changes_nothing() {
+    let host = Fake::new("2026-12-11T12:00:00");
+    let mut store = Map::default();
+    check(&host, &mut store);
+    interrupted(host.at("2026-12-12T12:00:00"), &mut store, PowerLoss::BeforeItExists);
+    // The same name, but older than the interrupted run: someone else created it.
+    host.foreign("Intune - 2026-12-12 12:00", "2026-12-12T11:00:00");
+    assert_eq!(check(host.at("2026-12-12T12:15:00"), &mut store), RunResult::Created);
+    let expected = ["Intune - 2026-12-11 12:00", "Intune - 2026-12-12 12:00", "Intune - 2026-12-12 12:15"];
+    assert_eq!(host.names(), expected);
+    assert_eq!(state::owned(&store).len(), 2);
 }
 
 #[test]
@@ -833,7 +934,8 @@ fn problems_with_wmi_or_the_registry_are_reported() {
     assert_eq!(host.logged("Unexpected error: access denied"), 1);
 }
 
-/// Two years of a laptop that is turned off at random, fails at random and has other programs creating restore points.
+/// Two years of a laptop that is slow, fails, and is turned off, all at random. Other programs create restore points, and
+/// sometimes someone goes back to one of ours.
 #[test]
 fn long_simulation() {
     let mut seed = 20_261_224u64;
@@ -853,7 +955,10 @@ fn long_simulation() {
     let start = host.now.get();
     let mut now = start;
     let mut foreign = 0;
-    let mut created_days = std::collections::BTreeMap::<i64, u32>::new();
+    // The day of every restore point of ours that Windows ever had, by sequence number.
+    let mut created = BTreeMap::<u32, i64>::new();
+    let mut registry_in_the_last = None;
+    let (mut interruptions, mut returns) = (0, 0);
     let mut on_days = std::collections::BTreeSet::new();
     let delay = i64::from(schedule::device_delay(&host.device().id, 90)) * TICKS_PER_MINUTE;
     while now.0 < start.0 + 730 * TICKS_PER_DAY {
@@ -873,6 +978,19 @@ fn long_simulation() {
         if random(1000) == 0 {
             host.protection.set(false);
         }
+        host.appears_after.set(if random(6) == 0 { random(800) as i64 } else { 2 });
+        if random(1500) == 0
+            && let Some((name, registry)) = registry_in_the_last.take()
+            && host.names().contains(&name)
+        {
+            returns += 1;
+            store = registry;
+            host.frequency.set(Some(0));
+            now = now.add_minutes(20); // Windows restarts
+            host.now.set(now);
+            host.session_start.set(Some(now.add_minutes(-5)));
+        }
+        let is_interrupted = random(12) == 0;
         let day = |utc: Utc| host.zone.to_local(utc).as_ticks().div_euclid(TICKS_PER_DAY);
         // Daily at 12:00 plus the delay of this device: the scheduled time that must have been met by now.
         let slot = |utc: Utc| {
@@ -880,38 +998,58 @@ fn long_simulation() {
             days * TICKS_PER_DAY + TICKS_PER_DAY / 2
         };
         for _ in 0..3 {
-            let last = state::time(&store, state::LAST_SATISFIED, &host.zone);
-            let is_met = last.is_some_and(|last| host.zone.to_local(last).as_ticks() >= slot(host.now.get()));
-            match run(&host, &mut store, &Request::Check) {
+            let slot = slot(host.now.get());
+            let is_met = |store: &Map| {
+                let last = state::time(store, state::LAST_SATISFIED, &host.zone);
+                last.is_some_and(|last| host.zone.to_local(last).as_ticks() >= slot)
+            };
+            let was_met = is_met(&store);
+            host.power_loss.set(is_interrupted.then_some(PowerLoss::BeforeItIsSaved));
+            let done =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&host, &mut store, &Request::Check)));
+            let Ok(outcome) = done else {
+                interruptions += 1;
+                registry_in_the_last = Some((host.names().pop().unwrap(), store.clone()));
+                now = host.now.get().add_minutes(15);
+                host.session_start.set(Some(now.add_minutes(-5)));
+                break;
+            };
+            match outcome {
                 Outcome::WaitUntil(until) => {
                     assert!(until > host.now.get() && until <= host.now.get().add_minutes(TASK_MINUTES));
                     host.now.set(until);
                 }
                 Outcome::Finished { result, message } => {
                     assert_ne!(result, RunResult::Error, "{message}");
-                    assert_eq!(
-                        result == RunResult::NotDue,
-                        is_met,
-                        "{result} at {}",
-                        host.zone.to_local(host.now.get())
-                    );
-                    if result == RunResult::Created {
-                        *created_days.entry(day(host.now.get())).or_default() += 1;
-                    }
+                    let expected = match result {
+                        RunResult::Created => (false, true),
+                        // What an earlier run did not save may be found now.
+                        RunResult::NotDue => (was_met, true),
+                        _ => (false, false),
+                    };
+                    let when = host.zone.to_local(host.now.get());
+                    assert_eq!((was_met, is_met(&store)), expected, "{result} at {when}: {message}");
                     break;
                 }
             }
         }
         on_days.insert(day(now));
-        assert_eq!(host.frequency.get(), None);
         let owned = state::owned(&store);
         assert!(owned.len() <= 5, "{}", owned.len());
         let points = host.points.borrow();
+        let ours = points.iter().filter(|point| point.description.starts_with("Intune"));
+        created.extend(ours.map(|point| (point.sequence, day(point.created.unwrap()))));
         assert!(owned.iter().all(|mine| points.iter().any(|point| mine.matches(point))));
         assert_eq!(points.iter().filter(|point| point.description.starts_with("Program")).count(), foreign);
-        assert_eq!(points.len(), foreign + owned.len());
+        // Every restore point of ours is in the list, except one that the next run will find.
+        let unsaved = points.len() - foreign - owned.len();
+        assert!(unsaved <= usize::from(store.list(state::PENDING_RESTORE_POINT).is_some()), "{unsaved} at {:?}", now);
+        assert!(host.frequency.get().is_none() || unsaved == 1);
     }
+    assert!(interruptions > 10 && returns > 3, "{interruptions} interruptions, {returns} returns");
+    let mut days = BTreeMap::<i64, u32>::new();
+    created.values().for_each(|day| *days.entry(*day).or_default() += 1);
     // Never more than two on the same day (one late from the day before and the one of the day).
-    assert!(created_days.values().all(|count| *count <= 2), "{created_days:?}");
-    assert!(created_days.len() > on_days.len() * 7 / 10, "{} of {}", created_days.len(), on_days.len());
+    assert!(days.values().all(|count| *count <= 2), "{days:?}");
+    assert!(days.len() > on_days.len() * 7 / 10, "{} of {}", days.len(), on_days.len());
 }

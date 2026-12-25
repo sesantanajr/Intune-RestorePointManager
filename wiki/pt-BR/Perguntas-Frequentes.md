@@ -39,6 +39,9 @@ Um certificado de assinatura de código tem custo anual, e este é um projeto gr
 **Como o usuário volta para um ponto?**
 Com direitos de administrador: pesquise *Criar um ponto de restauração* > **Restauração do Sistema**, ou execute `rstrui.exe`. Se o Windows não iniciar: **Solução de Problemas** > **Opções avançadas** > **Restauração do Sistema**, no ambiente de recuperação. Ele pede a chave de recuperação do BitLocker, que está no Microsoft Entra ID ou no Active Directory.
 
+**O que acontece com o aplicativo quando alguém volta para um ponto?**
+Ele continua funcionando. O registro também volta no tempo, então o motor primeiro encontra de novo os próprios pontos e depois segue o agendamento. Se o ponto for mais antigo que o aplicativo ou a política, o Intune os envia de novo.
+
 **Ele apaga os pontos do Windows Update ou de outros programas?**
 Não. Ele só apaga os que ele mesmo criou. Mas o Windows apaga os mais antigos, de qualquer origem, quando o espaço enche.
 

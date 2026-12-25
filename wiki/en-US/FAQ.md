@@ -39,6 +39,9 @@ A code-signing certificate has a yearly cost, and this is a free project. See [w
 **How does a user go back to a restore point?**
 With administrator rights: search for *Create a restore point* > **System Restore**, or run `rstrui.exe`. If Windows does not start: **Troubleshoot** > **Advanced options** > **System Restore**, in the recovery environment. It asks for the BitLocker recovery key, which is in Microsoft Entra ID or in Active Directory.
 
+**What happens to the app when someone goes back to a restore point?**
+It continues to work. The registry goes back too, so the engine first finds its own restore points again, and then follows the schedule. If the restore point is older than the app or the policy, Intune sends them again.
+
 **Does it delete the restore points of Windows Update or of other programs?**
 No. It only deletes the ones that it created. But Windows deletes the oldest ones, of any origin, when the space is full.
 

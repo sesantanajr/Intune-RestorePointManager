@@ -39,6 +39,8 @@ A service would stay in memory all day to work for a few seconds. The task takes
 
 After each creation the engine records the sequence number, the time and the name of the restore point. It only deletes a restore point when all three are the same. A sequence number is not enough, because Windows can start counting again.
 
+It writes down the name before it starts. If the device is turned off in the middle, or if Windows is slow to show the restore point, the next check finds it instead of creating another one. The same happens after someone goes back to a restore point, which also takes the registry back: the engine recognizes that restore point, and the newer ones that Windows keeps, by their names.
+
 When it replaces version 1.0 it also takes over the restore points of that version. They are the ones in its list, and the ones whose name is exactly what the policy gives for the moment of their creation.
 
 ## The 24-hour limit
