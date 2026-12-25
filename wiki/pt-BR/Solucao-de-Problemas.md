@@ -48,7 +48,7 @@ O log da Intune Management Extension é `C:\ProgramData\Microsoft\IntuneManageme
 | Pontos em outro horário | O dispositivo estava desligado ou em suspensão, ou esperou uma condição. Os horários são locais em cada dispositivo. |
 | Todos os dispositivos criam pontos no mesmo minuto | [Distribua os pontos em um período](Referencia-das-Politicas#distribuir-os-pontos-de-restauração-em-um-período) |
 | O nome está com outro formato de data | O formato na política é inválido. O `status` mostra um aviso. |
-| Mais pontos do que a quantidade máxima | Os limites só contam os que o Restore Point Manager criou. Eles também esperam 6 horas de uso depois que uma instalação nova encontra pontos mais antigos, ou que alguém volta para um. Veja [quais pontos são dele](Arquitetura#quais-pontos-são-dele). |
+| Mais pontos do que a quantidade máxima | Os limites só contam os que o Restore Point Manager criou. Eles também esperam cerca de 10 horas de uso depois que uma instalação nova encontra pontos mais antigos, ou que alguém volta para um. Veja [quais pontos são dele](Arquitetura#quais-pontos-são-dele). |
 | Pontos antigos somem | O Windows apaga os mais antigos quando o espaço enche. Uma atualização de recursos do Windows normalmente apaga todos. |
 | O Windows não volta para um ponto antigo | O Windows 11 versão 24H2 e posteriores só aceitam pontos que [passam em verificações de segurança](https://learn.microsoft.com/windows/win32/sr/restoring-the-system), e podem recusar os que têm mais de 60 dias |
 | Um ponto sob demanda não apareceu | O identificador já foi usado. Digite um novo. |

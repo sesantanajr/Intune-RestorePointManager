@@ -14,10 +14,10 @@ A cada mudança, o [GitHub Actions](https://github.com/sesantanajr/Intune-Restor
 | Permissões e links plantados no `ProgramData` | Sim | Sim |
 | Criar e listar pontos de restauração | Sim, com o programa ARM64 e com o programa x64 | O Windows Server não tem |
 | Horário exato, sob demanda, limite de 24 horas, criação interrompida | Sim | |
-| Depois que alguém volta para um ponto | Sim, com o registro tirado de dentro de um ponto real | |
+| Depois que alguém volta para um ponto | Sim, com o registro tirado de dentro de um ponto real, e até o reinício que o Windows pede | |
 | Ligar a Proteção do Sistema, limite de uso do disco, quantidade máxima | Sim | |
 
-O agendamento, os nomes, as novas tentativas e a leitura das políticas também têm testes de unidade, que não dependem do Windows.
+O agendamento, os nomes, os limites, as novas tentativas e a leitura das políticas também têm testes de unidade, que não dependem do Windows. Um deles simula dois anos de um notebook que falha, é desligado no meio de uma criação e às vezes volta para um ponto.
 
 **O que os testes não cobrem:** o Windows 11 em um processador x64 (o GitHub não tem um dispositivo assim, então o programa x64 cria os pontos dele no dispositivo ARM64), o Windows 10, a Inicialização Rápida (só a detecção foi conferida à mão, em um Windows 11 x64), uma restauração completa do sistema com o reinício, o upload para um tenant real do Intune e a Política de Grupo. Comece sempre com um grupo piloto.
 

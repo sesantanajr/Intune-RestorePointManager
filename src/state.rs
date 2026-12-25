@@ -31,6 +31,8 @@ pub const LAST_FAILURE: &str = "LastFailure";
 pub const LAST_MAINTENANCE: &str = "LastMaintenance";
 /// How many more checks delete nothing. Written after someone went back to a restore point.
 pub const KEEP_ALL_CHECKS: &str = "KeepAllChecks";
+/// When Windows created the last restore point that said so. This way each one counts only once.
+pub const LAST_SYSTEM_RESTORE: &str = "LastSystemRestore";
 pub const POLICY_FINGERPRINT: &str = "PolicyFingerprint";
 pub const OWNED_RESTORE_POINTS: &str = "OwnedRestorePoints";
 /// Original `SystemRestorePointCreationFrequency` while a restore point is being created.

@@ -9,7 +9,7 @@ Version 2.0 replaces the scripts of version 1.0 with an app. Your profiles stay 
 1. **Remove the assignment of the 1.0 script** (*platform script* or *Remediation*) in Intune. If it stays, it installs version 1.0 again, and version 2.0 removes it again every time (event 1007).
 2. **Add the app**, as in [part 3 of the step-by-step manual](Intune-Deployment-Step-by-Step#part-3-add-the-app), first for a pilot group.
 
-On each device the installer removes the task, the files and the values of version 1.0. The restore points that version 1.0 created stay on the device. Version 2.0 recognizes them [by their names](Architecture#which-restore-points-are-its-own), so change the *Restore point name* policy only some days after the upgrade. The maximum number and age apply to them after about 6 hours of use.
+On each device the installer removes the task, the files and the values of version 1.0. The restore points that version 1.0 created stay on the device. Version 2.0 recognizes them [by their names](Architecture#which-restore-points-are-its-own), so change the *Restore point name* policy only some days after the upgrade. The maximum number and age apply to them after about 10 hours of use, and so does a lower disk limit.
 
 Version 1.0 can leave the [24-hour limit](Architecture#the-24-hour-limit) of Windows turned off. The first run of version 2.0 turns it on again, also on devices without the policy. If you turned it off on purpose, with `SystemRestorePointCreationFrequency` = 0, do it again after the upgrade.
 

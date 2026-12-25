@@ -40,7 +40,7 @@ Um certificado de assinatura de código tem custo anual, e este é um projeto gr
 Com direitos de administrador: pesquise *Criar um ponto de restauração* > **Restauração do Sistema**, ou execute `rstrui.exe`. Se o Windows não iniciar: **Solução de Problemas** > **Opções avançadas** > **Restauração do Sistema**, no ambiente de recuperação. Ele pede a chave de recuperação do BitLocker, que está no Microsoft Entra ID ou no Active Directory.
 
 **O que acontece com o aplicativo quando alguém volta para um ponto?**
-Ele continua funcionando. O registro também volta no tempo, então o motor deixa de conhecer os próprios pontos mais novos. Ele os encontra de novo [pelo nome](Arquitetura#quais-pontos-são-dele), e não apaga nada nas próximas 6 horas de uso, para que o Intune possa enviar antes as políticas atuais. Se o ponto for mais antigo que o aplicativo ou a política, o Intune os envia de novo.
+Ele continua funcionando. O registro também volta no tempo, então o motor deixa de conhecer os próprios pontos mais novos. Ele os encontra de novo [pelo nome](Arquitetura#quais-pontos-são-dele), e não apaga nada durante cerca de 10 horas de uso, para que o Intune possa enviar antes as políticas atuais. Se o ponto for mais antigo que o aplicativo ou a política, o Intune os envia de novo.
 
 **Ele apaga os pontos do Windows Update ou de outros programas?**
 Não. Ele só apaga os que ele mesmo criou. Mas o Windows apaga os mais antigos, de qualquer origem, quando o espaço enche.

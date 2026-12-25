@@ -360,7 +360,7 @@ else {
         powershell.exe -NoProfile -Command "Checkpoint-Computer -Description 'Someone else' -RestorePointType APPLICATION_INSTALL" | Out-Host
         Remove-ItemProperty $restoreKey SystemRestorePointCreationFrequency
         Set-Policy @{ MaxRestorePoints = 2 }
-        # After version 1 the registry is new, so the limits wait for 24 checks.
+        # After version 1 the registry is new, so the limits wait for 40 checks.
         Remove-ItemProperty $stateKey KeepAllChecks -ErrorAction Ignore
         foreach ($name in 'Middle', 'Newest') {
             & $exe create --name $name | Out-Host
@@ -585,11 +585,13 @@ if ($isClient) {
     }
     Test 'uninstallation after the install script leaves nothing behind' $uninstallation
     Test 'an old policy deletes nothing after Windows goes back to a restore point' {
+        Set-Policy @{ EnsureSystemProtection = 1; MaxStoragePercent = 9 }
         Invoke-Msi "/i `"$msi`""
         Invoke-Engine
+        Assert-Equal (Get-StorageLimit) 9 'Storage limit (%)'
         Remove-ItemProperty $stateKey KeepAllChecks -ErrorAction Ignore
         $before = @(Get-RestorePoint)
-        $target = @($before | Where-Object Description -Like 'Teste *')[0].SequenceNumber
+        $target = @($before | Where-Object Description -Like 'Teste *')[-1].SequenceNumber
         # Windows creates a restore point now and goes back when it starts the next time, which this device never does.
         $result = Invoke-CimMethod -Namespace root/default -ClassName SystemRestore -MethodName Restore -Arguments @{ SequenceNumber = [uint32]$target }
         Assert-Equal $result.ReturnValue 0 'SystemRestore.Restore'
@@ -598,10 +600,19 @@ if ($isClient) {
         Write-Result ('      Windows created: {0}' -f (($new | ForEach-Object { "type $($_.RestorePointType), $($_.Description)" }) -join '; '))
         Assert ($new.RestorePointType -contains 6) 'There is no restore point of the type "Restore".'
         $points = Get-RestorePointText
-        Set-Policy @{ MaxRestorePoints = 1 }
+        $ofOthers = { @(Get-RestorePoint | Where-Object Description -NotLike 'Teste *').Description -join '; ' }
+        $others = & $ofOthers
+        Set-Policy @{ MaxRestorePoints = 1; MaxStoragePercent = 5 }
         Invoke-Engine
         Assert-Equal (Get-RestorePointText) $points 'Restore points'
-        Assert ((Get-Value $stateKey 'KeepAllChecks') -ge 22) 'The engine did not notice it.'
+        Assert-Equal (Get-StorageLimit) 9 'Storage limit with the old policy (%)'
+        Assert ((Get-Value $stateKey 'KeepAllChecks') -ge 38) 'The engine did not notice it.'
+        # The last of the 40 checks: Intune had enough time to send another policy, so this is the current one.
+        Set-ItemProperty $stateKey KeepAllChecks 1
+        Invoke-Engine
+        Assert-Equal (Get-StorageLimit) 5 'Storage limit afterwards (%)'
+        Assert-Equal @(Get-Value $stateKey 'OwnedRestorePoints').Count 1 'Our restore points afterwards'
+        Assert-Equal (& $ofOthers) $others 'Restore points of others afterwards'
     }
 }
 

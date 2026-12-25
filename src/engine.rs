@@ -25,9 +25,9 @@ pub const STARTUP_DELAY_MINUTES: i64 = 5;
 const MAINTENANCE_MINUTES: i64 = 6 * 60;
 
 /// How many checks delete nothing after someone goes back to a restore point. The policy in the registry is then as old as
-/// the restore point, and Intune or Group Policy needs some time to send the current one. These are 6 hours of use; hours
-/// alone would also pass while the device is off.
-const KEEP_ALL_CHECKS: u32 = 24;
+/// the restore point, and Intune sends the current one when a user signs in and about every 8 hours. These are 10 hours of
+/// use; hours alone would also pass while the device is off.
+const KEEP_ALL_CHECKS: u32 = 40;
 
 /// Pauses before each look for a new restore point, in seconds. Windows shows it a second or two after it says that it
 /// was created. A slow device gets 5 minutes; after that the next attempt looks for it, before it creates another one.
@@ -472,7 +472,6 @@ impl<'a> Engine<'a> {
         if was_off {
             self.turn_on_protection();
         }
-        let storage_is_limited = self.apply_storage_limit(policy);
 
         let now = self.host.now();
         let request = if let Reason::OnDemand(id) = reason { Some(id.as_str()) } else { None };
@@ -482,10 +481,12 @@ impl<'a> Engine<'a> {
             Ok(points) => points,
             Err(failure) => return self.creation_failed(policy, reason, &name, &failure),
         };
-        if self.adopt_missing(policy, &before)? && *reason != Reason::Manual {
-            // One of them may be the one that is due.
+        if self.catch_up(policy, &before)? && *reason != Reason::Manual {
+            // One of the restore points that were missing may be the one that is due.
             return self.check(policy, false);
         }
+        // Before the creation, because Windows may have no room for it without a higher limit.
+        self.apply_storage_limit(policy);
         if !matches!(reason, Reason::Manual | Reason::OnDemand(_))
             && let Some(message) = self.recent_point(policy, &before)
         {
@@ -525,10 +526,6 @@ impl<'a> Engine<'a> {
         self.host.log(Level::Info, &message);
         self.host.event(Event::Created, &message);
 
-        if !storage_is_limited {
-            // Windows reserves the storage together with the first restore point; now there is something to limit.
-            self.apply_storage_limit(policy);
-        }
         self.clean_up(policy);
         self.save_result(RunResult::Created, &message)?;
         if policy.enabled {
@@ -649,31 +646,9 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Returns false when Windows has not reserved storage yet, so there is nothing to limit.
-    fn apply_storage_limit(&self, policy: &Policy) -> bool {
-        let percent = policy.max_storage_percent;
-        if !policy.ensure_system_protection || percent == 0 {
-            return true;
-        }
-        match self.host.storage() {
-            Ok(None) => return false,
-            Ok(Some(storage)) if storage.limit_percent() == percent => return true,
-            Ok(Some(_)) => {}
-            Err(failure) => self.debug(&format!("The storage limit is unknown: {failure}")),
-        }
-        match self.host.limit_storage(percent) {
-            Ok(()) => {
-                self.host
-                    .log(Level::Info, &format!("Restore point storage limited to {percent}% of the Windows drive."));
-            }
-            Err(failure) => self.warn(&format!("The storage limit was not applied: {failure}")),
-        }
-        true
-    }
+    // ---- Limits ----
 
-    // ---- Retention ----
-
-    /// Deletes owned restore points that are no longer needed. A problem here never changes the result of the run.
+    /// Applies the limits of the policy: number, age and disk space. A problem here never changes the result of the run.
     fn clean_up(&mut self, policy: &Policy) {
         if let Err(failure) = self.try_clean_up(policy) {
             self.warn(&format!("Old restore points were not checked: {failure}"));
@@ -682,14 +657,13 @@ impl<'a> Engine<'a> {
 
     fn try_clean_up(&mut self, policy: &Policy) -> Result<(), Failure> {
         let existing = self.host.restore_points()?;
-        self.adopt_missing(policy, &existing)?;
-        self.notice_system_restore(&existing)?;
+        self.catch_up(policy, &existing)?;
         let mut owned = state::owned(self.store);
         // Windows deletes old restore points too.
         owned.retain(|mine| existing.iter().any(|point| mine.matches(point)));
         owned.sort_by_key(|point| (point.created, point.sequence));
         owned.dedup();
-        let old = if self.store.number(state::KEEP_ALL_CHECKS).is_some() {
+        let old = if self.keeps_all() {
             Vec::new()
         } else {
             retention::to_remove(&owned, policy.max_restore_points, policy.max_age_days, self.host.now())
@@ -724,18 +698,44 @@ impl<'a> Engine<'a> {
             self.host.event(Event::Removed, &message);
         }
         state::set_owned(self.store, &owned)?;
+        self.apply_storage_limit(policy);
         state::set_time(self.store, state::LAST_MAINTENANCE, self.host.now(), self.host.zone())
     }
 
-    /// Windows creates a restore point before it goes back to another one, so a new one of that type says that it did.
-    fn notice_system_restore(&mut self, existing: &[RestorePoint]) -> Result<(), Failure> {
-        let now = self.host.now();
-        let last = state::time(self.store, state::LAST_MAINTENANCE, self.host.zone()).filter(|last| last.has_come(now));
-        let is_new = |created: Utc| created.has_come(now) && last.is_none_or(|last| created > last);
-        if existing.iter().any(|point| point.kind == SYSTEM_RESTORE && point.created.is_some_and(is_new)) {
-            self.keep_all()?;
+    fn apply_storage_limit(&self, policy: &Policy) {
+        let percent = policy.max_storage_percent;
+        if !policy.ensure_system_protection || percent == 0 {
+            return;
         }
-        Ok(())
+        let current = match self.host.storage() {
+            Ok(Some(storage)) => Some(storage.limit_percent()),
+            Ok(None) => return, // Windows reserves the storage together with the first restore point.
+            Err(failure) => {
+                self.debug(&format!("The storage limit is unknown: {failure}"));
+                None
+            }
+        };
+        if current == Some(percent) {
+            return;
+        }
+        // With less room Windows deletes the oldest restore points, whoever created them.
+        if self.keeps_all() && current.is_none_or(|current| percent < current) {
+            self.debug("The storage limit is not lowered, because the policy may be old.");
+            return;
+        }
+        match self.host.limit_storage(percent) {
+            Ok(()) => {
+                self.host
+                    .log(Level::Info, &format!("Restore point storage limited to {percent}% of the Windows drive."));
+            }
+            Err(failure) => self.warn(&format!("The storage limit was not applied: {failure}")),
+        }
+    }
+
+    // ---- After someone goes back to a restore point ----
+
+    fn keeps_all(&self) -> bool {
+        self.store.number(state::KEEP_ALL_CHECKS).is_some()
     }
 
     fn keep_all(&mut self) -> Result<(), Failure> {
@@ -744,7 +744,7 @@ impl<'a> Engine<'a> {
         }
         let message = format!(
             "The registry is new, or as old as the restore point to which Windows went back. The policy may be old too, so \
-             no restore point is deleted in the next {KEEP_ALL_CHECKS} checks."
+             in the next {KEEP_ALL_CHECKS} checks no restore point is deleted and the storage limit is not lowered."
         );
         self.host.log(Level::Info, &message);
         self.store.set_number(state::KEEP_ALL_CHECKS, KEEP_ALL_CHECKS)
@@ -753,15 +753,37 @@ impl<'a> Engine<'a> {
     fn count_check(&mut self) -> Result<(), Failure> {
         match self.store.number(state::KEEP_ALL_CHECKS) {
             None => Ok(()),
-            Some(0 | 1) => self.store.remove(state::KEEP_ALL_CHECKS),
+            Some(0 | 1) => {
+                // The limits apply again in this check, and not only when the next clean-up is due.
+                self.store.remove(state::LAST_MAINTENANCE)?;
+                self.store.remove(state::KEEP_ALL_CHECKS)
+            }
             Some(left) => self.store.set_number(state::KEEP_ALL_CHECKS, left - 1),
         }
     }
 
-    // ---- Restore points that are missing in the list ----
+    /// Compares the registry with what Windows has, before anything is created, deleted or limited. Says whether the list
+    /// missed restore points of ours.
+    fn catch_up(&mut self, policy: &Policy, points: &[RestorePoint]) -> Result<bool, Failure> {
+        self.notice_system_restore(points)?;
+        self.adopt_missing(policy, points)
+    }
 
-    /// Adds the restore points of ours that are not in the list, before a new one is created and before old ones are
-    /// deleted. Says whether there was any.
+    /// Windows creates a restore point before it goes back to another one, so a new one of that type says that it did.
+    fn notice_system_restore(&mut self, points: &[RestorePoint]) -> Result<(), Failure> {
+        let (now, zone) = (self.host.now(), self.host.zone());
+        let has_come = |time: &Utc| time.has_come(now);
+        let times = points.iter().filter(|point| point.kind == SYSTEM_RESTORE).filter_map(|point| point.created);
+        let Some(newest) = times.filter(has_come).max() else { return Ok(()) };
+        let known = state::time(self.store, state::LAST_SYSTEM_RESTORE, zone).filter(has_come);
+        if known.is_none_or(|known| newest > known) {
+            self.keep_all()?;
+            state::set_time(self.store, state::LAST_SYSTEM_RESTORE, newest, zone)?;
+        }
+        Ok(())
+    }
+
+    /// Adds the restore points of ours that are not in the list.
     ///
     /// The list misses one when the device was turned off, or when Windows was too slow, before the run could save it. It
     /// misses all the newer ones after someone goes back to a restore point, because the registry goes back too. And
@@ -840,7 +862,6 @@ impl<'a> Engine<'a> {
             !(0..MAINTENANCE_MINUTES).contains(&elapsed)
         });
         if policy_changed || maintenance_is_due {
-            self.apply_storage_limit(policy);
             self.clean_up(policy);
         }
         // Again, because the clean-up may have found restore points.

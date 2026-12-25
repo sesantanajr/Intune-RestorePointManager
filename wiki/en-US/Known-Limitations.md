@@ -14,10 +14,10 @@ For every change, [GitHub Actions](https://github.com/sesantanajr/Intune-Restore
 | Permissions, and links planted in `ProgramData` | Yes | Yes |
 | Creating and listing restore points | Yes, with the ARM64 program and with the x64 program | Windows Server has none |
 | Exact time, on demand, 24-hour limit, interrupted creation | Yes | |
-| After someone goes back to a restore point | Yes, with the registry taken from inside a real restore point | |
+| After someone goes back to a restore point | Yes, with the registry taken from inside a real restore point, and until the restart that Windows asks for | |
 | Turning on System Protection, limit of disk usage, maximum number | Yes | |
 
-The schedule, the names, the back-off and the reading of the policies also have unit tests, which do not depend on Windows.
+The schedule, the names, the limits, the back-off and the reading of the policies also have unit tests, which do not depend on Windows. One of them simulates two years of a laptop that fails, is turned off in the middle of a creation and sometimes goes back to a restore point.
 
 **What the tests do not cover:** Windows 11 on an x64 processor (GitHub has no such device, so the x64 program creates its restore points on the ARM64 one), Windows 10, Fast Startup (only its detection was checked by hand, on a Windows 11 x64 device), a whole system restore with its restart, the upload to a real Intune tenant, and Group Policy. Always start with a pilot group.
 

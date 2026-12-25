@@ -22,6 +22,9 @@ struct Fake {
     wrong_protection: Cell<Option<bool>>,
     protection_can_be_turned_on: Cell<bool>,
     storage: Cell<Option<Storage>>,
+    storage_is_unknown: Cell<bool>,
+    /// Each restore point needs 1% of the drive, and Windows deletes the oldest ones when the limit gets smaller.
+    room_is_short: Cell<bool>,
     frequency: Cell<Option<u32>>,
     /// The device loses power while the restore point is being created.
     power_loss: Cell<Option<PowerLoss>>,
@@ -77,6 +80,8 @@ impl Fake {
             wrong_protection: Cell::new(None),
             protection_can_be_turned_on: Cell::new(true),
             storage: Cell::new(Some(Storage { used: 0, limit: 2 * GIGABYTE, volume: 200 * GIGABYTE })),
+            storage_is_unknown: Cell::new(false),
+            room_is_short: Cell::new(true),
             frequency: Cell::new(None),
             power_loss: Cell::new(None),
             creation_error: RefCell::default(),
@@ -136,6 +141,10 @@ impl Fake {
     fn logged(&self, text: &str) -> usize {
         self.log.borrow().iter().filter(|(_, line)| line.contains(text)).count()
     }
+
+    fn storage_limit(&self) -> u32 {
+        self.storage.get().unwrap().limit_percent()
+    }
 }
 
 impl Host for Fake {
@@ -178,8 +187,11 @@ impl Host for Fake {
             return Err(Failure::new("WMI is busy"));
         }
         let hidden = self.hidden_until.borrow();
-        let shows = |point: &&RestorePoint| hidden.get(&point.sequence).is_none_or(|until| self.now.get() >= *until);
-        Ok(self.points.borrow().iter().filter(shows).cloned().collect())
+        let is_new = |point: &RestorePoint| {
+            let until = hidden.get(&point.sequence);
+            until.is_some_and(|until| (point.created.unwrap()..*until).contains(&self.now.get()))
+        };
+        Ok(self.points.borrow().iter().filter(|point| !is_new(point)).cloned().collect())
     }
     fn protection_is_on(&self) -> bool {
         self.wrong_protection.get().unwrap_or(self.protection.get())
@@ -192,12 +204,18 @@ impl Host for Fake {
         Ok(())
     }
     fn storage(&self) -> Result<Option<Storage>, Failure> {
-        Ok(self.storage.get())
+        if self.storage_is_unknown.get() { Err(Failure::new("VSS is busy")) } else { Ok(self.storage.get()) }
     }
     fn limit_storage(&self, percent: u32) -> Result<(), Failure> {
         let storage = self.storage.get().expect("Windows refuses to resize storage that does not exist");
         let limit = (u128::from(storage.volume) * u128::from(percent) / 100) as u64;
         self.storage.set(Some(Storage { limit, ..storage }));
+        if self.room_is_short.get() {
+            let mut points = self.points.borrow_mut();
+            points.sort_by_key(|point| point.created);
+            let too_many = points.len().saturating_sub(percent as usize);
+            points.drain(..too_many);
+        }
         Ok(())
     }
     fn creation_frequency(&self) -> Result<Option<u32>, Failure> {
@@ -747,7 +765,7 @@ fn nothing_is_deleted_in_the_first_hours_after_going_back() {
 
         // It really is the current policy when nothing else arrives.
         let (now, points, mut same_policy) = (host.now.get(), host.points.borrow().clone(), store.clone());
-        checks(&host, &mut same_policy, 48);
+        checks(&host, &mut same_policy, 64);
         assert_eq!(state::owned(&same_policy).len(), 2, "{case}: {:?}", host.names());
 
         host.now.set(now);
@@ -823,10 +841,66 @@ fn going_back_is_noticed_even_when_nothing_is_due() {
     assert_eq!(state::owned(&store).len(), 3);
 }
 
+/// With a lower limit Windows deletes the oldest restore points, whoever created them.
+#[test]
+fn the_storage_limit_is_not_lowered_after_going_back() {
+    // In the first check after that, a restore point is due, or none is, or Windows does not say what the limit is.
+    for (hours, is_unknown) in [(24, false), (720, false), (24, true)] {
+        let host = Fake::new("2026-12-01T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 5)]);
+        let mut store = Map::default();
+        let inside = daily(&host, &mut store, 1..=2);
+        host.foreign("Driver", "2026-12-02T14:00:00");
+        host.set(&[("MaxStoragePercent", 15)]);
+        daily(&host, &mut store, 3..=9);
+        host.set(&[("MaxStoragePercent", 5), ("Frequency", 1), ("IntervalHours", hours)]);
+        let mut store = go_back(host.at("2026-12-09T20:00:00"), &inside[1]);
+        let before = host.names();
+        host.storage_is_unknown.set(is_unknown);
+        checks(&host, &mut store, 1);
+        host.storage_is_unknown.set(false);
+        checks(&host, &mut store, 39);
+        assert!(before.iter().all(|name| host.names().contains(name)), "{hours}, {is_unknown}: {:?}", host.names());
+        assert_eq!(host.storage_limit(), 15);
+        // After 10 hours of use it really is the current policy.
+        checks(&host, &mut store, 1);
+        assert_eq!(host.storage_limit(), 5);
+    }
+}
+
+/// There may be no room for a new restore point without it.
+#[test]
+fn the_storage_limit_is_raised_at_once_after_going_back() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 15)]);
+    let mut store = Map::default();
+    let inside = daily(&host, &mut store, 1..=2);
+    host.set(&[("MaxStoragePercent", 5)]);
+    check(host.at("2026-12-02T18:00:00"), &mut store);
+    assert_eq!(host.storage_limit(), 5);
+    host.set(&[("MaxStoragePercent", 15)]);
+    let mut store = go_back(host.at("2026-12-02T20:00:00"), &inside[1]);
+    check(&host, &mut store);
+    assert_eq!(host.storage_limit(), 15);
+    assert!(store.number(state::KEEP_ALL_CHECKS).is_some());
+}
+
+/// The battery of the clock is empty, so every day begins in the past, and once someone went back to a restore point.
+#[test]
+fn a_clock_that_is_wrong_at_every_start_does_not_suspend_the_limits() {
+    let host = Fake::new("2026-12-01T12:00:00").with(&[("MaxRestorePoints", 3)]);
+    let mut store = Map::default();
+    let inside = daily(&host, &mut store, 1..=4);
+    let mut store = go_back(host.at("2026-12-04T15:00:00"), &inside[2]);
+    for day in 5..=30 {
+        check(host.at("2020-01-01T00:10:00"), &mut store);
+        checks(host.at(&format!("2026-12-{day:02}T10:00:00")), &mut store, 16);
+    }
+    assert!(state::owned(&store).len() <= 3, "{:?}", host.names());
+}
+
 #[test]
 fn a_system_restore_is_noticed_once() {
     // The second one was created while the clock was a year ahead.
-    for created in ["2026-12-01T10:00:00", "2027-12-01T10:00:00"] {
+    for created in ["2026-12-01T10:00:00.1234567", "2027-12-01T10:00:00"] {
         let host = Fake::new("2026-12-01T11:55:00").with(&[("MaxRestorePoints", 1)]);
         host.point("Restore Operation", local(created), retention::SYSTEM_RESTORE);
         host.frequency.set(Some(0));
@@ -834,6 +908,19 @@ fn a_system_restore_is_noticed_once() {
         checks(&host, &mut store, 3 * 96);
         assert_eq!(host.names().len(), 2, "{:?}", host.names());
         assert!(host.logged("no restore point is deleted") <= 1);
+    }
+}
+
+/// The first time the clock was a year ahead.
+#[test]
+fn every_system_restore_is_noticed() {
+    let host = Fake::new("2027-12-01T15:00:00").with(&[("MaxRestorePoints", 1)]);
+    let mut store = Map::default();
+    for now in ["2027-12-01T15:00:00", "2026-12-02T15:00:00", "2026-12-04T15:00:00"] {
+        store.remove(state::KEEP_ALL_CHECKS).unwrap();
+        host.at(now).point("Restore Operation", local(now), retention::SYSTEM_RESTORE);
+        check(&host, &mut store);
+        assert_eq!(store.number(state::KEEP_ALL_CHECKS), Some(KEEP_ALL_CHECKS), "{now}");
     }
 }
 
@@ -1025,7 +1112,7 @@ fn storage_limit() {
     let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 10)]);
     let mut store = Map::default();
     check(&host, &mut store);
-    assert_eq!(host.storage.get().unwrap().limit_percent(), 10);
+    assert_eq!(host.storage_limit(), 10);
     assert_eq!(host.logged("storage limited to 10%"), 1);
     let first = |text: &str| host.log.borrow().iter().position(|(_, line)| line.contains(text)).unwrap();
     assert!(first("storage limited") < first("Creating restore point"), "there may be no room without it");
@@ -1033,7 +1120,7 @@ fn storage_limit() {
     // Someone changed it: corrected by the next maintenance, and never applied twice for nothing.
     host.storage.set(Some(Storage { used: 0, limit: 200 * GIGABYTE, volume: 200 * GIGABYTE }));
     check(host.at("2026-12-12T18:15:00"), &mut store);
-    assert_eq!(host.storage.get().unwrap().limit_percent(), 10);
+    assert_eq!(host.storage_limit(), 10);
     check(host.at("2026-12-13T12:00:00"), &mut store);
     assert_eq!(host.logged("storage limited to 10%"), 2);
 }
@@ -1043,7 +1130,7 @@ fn storage_that_does_not_exist_yet_is_limited_after_the_first_restore_point() {
     let host = Fake::new("2026-12-12T12:00:00").with(&[("EnsureSystemProtection", 1), ("MaxStoragePercent", 5)]);
     host.storage.set(None);
     assert_eq!(check(&host, &mut Map::default()), RunResult::Created);
-    assert_eq!(host.storage.get().unwrap().limit_percent(), 5);
+    assert_eq!(host.storage_limit(), 5);
 }
 
 #[test]
@@ -1332,7 +1419,7 @@ fn long_simulation() {
         (seed >> 33) % limit
     };
     // What the administrator wants now. The device may have an older policy for some checks after going back.
-    let mut maximum = 5;
+    let (mut maximum, mut storage) = (5, 8);
     let mut policy_arrives_after = 0;
     let host = Fake::new("2026-01-01T00:00:00").with(&[
         ("MaxRestorePoints", maximum),
@@ -1340,9 +1427,10 @@ fn long_simulation() {
         ("SkipOnBattery", 1),
         ("RandomDelayMinutes", 90),
         ("EnsureSystemProtection", 1),
-        ("MaxStoragePercent", 8),
+        ("MaxStoragePercent", storage),
     ]);
     host.set_text("NameTemplate", "Intune {BUILD} {DATE} {TIME}");
+    host.room_is_short.set(false);
     let mut store = Map::default();
     let start = host.now.get();
     let mut now = start;
@@ -1367,13 +1455,13 @@ fn long_simulation() {
         host.battery.set(random(3) == 0);
         *host.creation_error.borrow_mut() = (random(8) == 0).then(|| "random failure".to_owned());
         if random(700) == 0 {
-            maximum = 3 + random(6);
+            (maximum, storage) = (3 + random(6), 5 + random(6));
             policy_arrives_after = policy_arrives_after.max(1);
         }
         if policy_arrives_after > 0 {
             policy_arrives_after -= 1;
             if policy_arrives_after == 0 {
-                host.set(&[("MaxRestorePoints", maximum)]);
+                host.set(&[("MaxRestorePoints", maximum), ("MaxStoragePercent", storage)]);
             }
         }
         if random(3000) == 0 {
@@ -1391,6 +1479,8 @@ fn long_simulation() {
             host.protection.set(false);
         }
         host.appears_after.set(if random(6) == 0 { random(1200) as i64 } else { 2 });
+        host.storage_is_unknown.set(random(50) == 0);
+        let storage_before = host.storage_limit();
         if random(1500) == 0
             && let Some((name, (registry, frequency, policy, device))) = way_back.take()
             && host.names().contains(&name)
@@ -1463,6 +1553,8 @@ fn long_simulation() {
             let age = now.0 - gone.created.unwrap().0;
             assert!(newer >= maximum || age > 30 * TICKS_PER_DAY, "{gone:?} at {}", host.zone.to_local(now));
         }
+        // Nor does it leave Windows less room for them.
+        assert!(host.storage_limit() >= storage_before.min(storage as u32), "{storage} at {}", host.zone.to_local(now));
         // After every clean-up the list has all the restore points of ours, and no more than the policy allows.
         let owned = state::owned(&store);
         let last_maintenance = state::time(&store, state::LAST_MAINTENANCE, &host.zone);
